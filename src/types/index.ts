@@ -149,6 +149,7 @@ export interface Driver {
   standbyZone: string; // e.g. "Stands near Gate 2 & Station"
   currentStatus: 'AVAILABLE' | 'BUSY' | 'OFFLINE';
   verifiedByProctor: boolean;
+  liveLocation?: { lat: number; lng: number; updatedAt: string } | null;
   universityId?: string;
   universityName?: string;
   licenseData?: string;

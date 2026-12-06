@@ -236,6 +236,22 @@ export const DriverDirectoryView: React.FC<DriverDirectoryViewProps> = ({
                       <strong className="text-slate-800">Standby:</strong> {driver.standbyZone}
                     </span>
                   </div>
+                  {driver.currentStatus === "AVAILABLE" && driver.liveLocation && (
+                    <div className="flex items-center justify-between gap-2 bg-emerald-50 border border-emerald-200 rounded-xl px-2.5 py-1.5 text-[11px]">
+                      <span className="text-emerald-800 font-bold flex items-center gap-1">
+                        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                        Live GPS ({driver.liveLocation.updatedAt})
+                      </span>
+                      <a
+                        href={`https://www.google.com/maps?q=${driver.liveLocation.lat},${driver.liveLocation.lng}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-emerald-700 font-extrabold underline"
+                      >
+                        View Map
+                      </a>
+                    </div>
+                  )}
                   <div className="flex items-center gap-2">
                     <Car className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                     <span>

@@ -17,7 +17,8 @@ import {
   GraduationCap,
   Upload,
   Clock,
-  FileText
+  FileText,
+  KeyRound
 } from 'lucide-react';
 import { InstallAppBanner } from '../components/InstallAppBanner';
 
@@ -26,13 +27,24 @@ interface LoginViewProps {
 }
 
 export const LoginView: React.FC<LoginViewProps> = ({ onGoToAdmin }) => {
-  const { login, registerAccount, allowedDomains, universities, checkpoints } = useApp();
+  const {
+    login,
+    requestOtp,
+    loginWithOtp,
+    resetPasswordWithOtp,
+    registerAccount,
+    allowedDomains,
+    universities,
+    checkpoints
+  } = useApp();
 
   const [roleOption, setRoleOption] = useState<'student' | 'driver'>('student');
-  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [authMode, setAuthMode] = useState<'login' | 'register' | 'forgot'>('login');
+  const [loginMethod, setLoginMethod] = useState<'otp' | 'password'>('otp');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [pendingNotice, setPendingNotice] = useState('');
+  const [successNotice, setSuccessNotice] = useState('');
 
   // Selected university
   const [universityId, setUniversityId] = useState<string>('');
@@ -45,9 +57,14 @@ export const LoginView: React.FC<LoginViewProps> = ({ onGoToAdmin }) => {
 
   const univCheckpoints = checkpoints.filter(cp => cp.universityId === universityId);
 
-  // Login fields
+  // Login / OTP / Forgot fields
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [loginPhone, setLoginPhone] = useState('');
+  const [otpCode, setOtpCode] = useState('');
+  const [otpSent, setOtpSent] = useState(false);
+  const [demoOtpHint, setDemoOtpHint] = useState('');
+  const [newPassword, setNewPassword] = useState('');
 
   // Shared register fields
   const [name, setName] = useState('');
@@ -76,6 +93,14 @@ export const LoginView: React.FC<LoginViewProps> = ({ onGoToAdmin }) => {
     }
   }, [universityId, checkpoints.length]);
 
+  const resetOtpState = () => {
+    setOtpSent(false);
+    setOtpCode('');
+    setDemoOtpHint('');
+    setError('');
+    setPendingNotice('');
+  };
+
   const handleLicenseUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -92,19 +117,64 @@ export const LoginView: React.FC<LoginViewProps> = ({ onGoToAdmin }) => {
     reader.readAsDataURL(file);
   };
 
+  const handleSendOtp = async (purpose: 'login' | 'reset') => {
+    setError('');
+    setPendingNotice('');
+    setSuccessNotice('');
+    if (!universityId) {
+      setError('Please select your University / College.');
+      return;
+    }
+    if (!loginPhone.trim()) {
+      setError('Please enter your registered phone number.');
+      return;
+    }
+    setLoading(true);
+    const res = await requestOtp(loginPhone, roleOption, universityId, purpose);
+    setLoading(false);
+    if (!res.success) {
+      if (res.pendingVerification) {
+        setPendingNotice(res.error || 'Verification Pending.');
+      } else {
+        setError(res.error || 'Could not send OTP.');
+      }
+      return;
+    }
+    setOtpSent(true);
+    setDemoOtpHint(res.demoOtp || '');
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setPendingNotice('');
+    setSuccessNotice('');
 
     if (!universityId) {
       setError('Please select your University / College.');
       return;
     }
 
-    setLoading(true);
-
     if (authMode === 'login') {
+      if (loginMethod === 'otp') {
+        if (!otpSent) {
+          await handleSendOtp('login');
+          return;
+        }
+        setLoading(true);
+        const res = await loginWithOtp(loginPhone, otpCode, roleOption, universityId);
+        setLoading(false);
+        if (!res.success) {
+          if (res.pendingVerification) {
+            setPendingNotice(res.error || 'Verification Pending.');
+          } else {
+            setError(res.error || 'Invalid OTP.');
+          }
+        }
+        return;
+      }
+
+      setLoading(true);
       const res = await login(email, password, roleOption, universityId);
       setLoading(false);
       if (!res.success) {
@@ -117,12 +187,33 @@ export const LoginView: React.FC<LoginViewProps> = ({ onGoToAdmin }) => {
       return;
     }
 
-    if (roleOption === 'driver' && !licenseData) {
+    if (authMode === 'forgot') {
+      if (!otpSent) {
+        await handleSendOtp('reset');
+        return;
+      }
+      setLoading(true);
+      const res = await resetPasswordWithOtp(loginPhone, otpCode, newPassword, roleOption, universityId);
       setLoading(false);
+      if (!res.success) {
+        setError(res.error || 'Password reset failed.');
+        return;
+      }
+      setSuccessNotice(res.message || 'Password updated! Sign in with your new password.');
+      setAuthMode('login');
+      setLoginMethod('password');
+      resetOtpState();
+      setNewPassword('');
+      return;
+    }
+
+    // Registration
+    if (roleOption === 'driver' && !licenseData) {
       setError('Please upload your Driving License (image or PDF) to register.');
       return;
     }
 
+    setLoading(true);
     const res = await registerAccount({
       name,
       email,
@@ -157,7 +248,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onGoToAdmin }) => {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-emerald-950 to-slate-900 flex flex-col items-center justify-center p-4">
+    <div className="min-h-[100dvh] bg-gradient-to-br from-slate-900 via-emerald-950 to-slate-900 flex flex-col items-center justify-center p-4 py-6">
       <div className="w-full max-w-md mb-3">
         <InstallAppBanner />
       </div>
@@ -173,7 +264,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onGoToAdmin }) => {
           </p>
         </div>
 
-        <div className="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
+        <div className="p-5 sm:p-6 space-y-4">
           {/* 2 Role Options: Host/Pillion vs Driver */}
           <div>
             <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2 text-center">
@@ -182,7 +273,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onGoToAdmin }) => {
             <div className="grid grid-cols-2 gap-3">
               <button
                 type="button"
-                onClick={() => { setRoleOption('student'); setError(''); setPendingNotice(''); }}
+                onClick={() => { setRoleOption('student'); resetOtpState(); }}
                 className={`p-3 rounded-2xl border-2 text-left transition-all flex flex-col gap-1 ${
                   roleOption === 'student'
                     ? 'border-emerald-600 bg-emerald-50 text-emerald-900 shadow-sm'
@@ -199,7 +290,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onGoToAdmin }) => {
 
               <button
                 type="button"
-                onClick={() => { setRoleOption('driver'); setError(''); setPendingNotice(''); }}
+                onClick={() => { setRoleOption('driver'); resetOtpState(); }}
                 className={`p-3 rounded-2xl border-2 text-left transition-all flex flex-col gap-1 ${
                   roleOption === 'driver'
                     ? 'border-teal-600 bg-teal-50 text-teal-900 shadow-sm'
@@ -220,7 +311,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onGoToAdmin }) => {
           <div className="grid grid-cols-2 bg-slate-100 p-1 rounded-xl">
             <button
               type="button"
-              onClick={() => { setAuthMode('login'); setError(''); }}
+              onClick={() => { setAuthMode('login'); resetOtpState(); }}
               className={`py-2 text-xs font-bold rounded-lg transition-all ${
                 authMode === 'login' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'
               }`}
@@ -229,7 +320,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onGoToAdmin }) => {
             </button>
             <button
               type="button"
-              onClick={() => { setAuthMode('register'); setError(''); setPendingNotice(''); }}
+              onClick={() => { setAuthMode('register'); resetOtpState(); setSuccessNotice(''); }}
               className={`py-2 text-xs font-bold rounded-lg transition-all ${
                 authMode === 'register' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'
               }`}
@@ -238,7 +329,14 @@ export const LoginView: React.FC<LoginViewProps> = ({ onGoToAdmin }) => {
             </button>
           </div>
 
-          {/* Verification Pending Banner */}
+          {/* Notices */}
+          {successNotice && (
+            <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs rounded-xl p-3 flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+              <span>{successNotice}</span>
+            </div>
+          )}
+
           {pendingNotice && (
             <div className="bg-amber-50 border border-amber-300 text-amber-900 text-xs rounded-2xl p-3.5 flex items-start gap-2.5">
               <Clock className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
@@ -263,12 +361,12 @@ export const LoginView: React.FC<LoginViewProps> = ({ onGoToAdmin }) => {
                 Choose University / College
               </label>
               <div className="relative">
-                <GraduationCap className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                <GraduationCap className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                 <select
                   required
                   value={universityId}
                   onChange={e => setUniversityId(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-xl bg-white focus:ring-2 focus:ring-emerald-500 outline-none"
+                  className="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-200 rounded-xl bg-white focus:ring-2 focus:ring-emerald-500 outline-none"
                 >
                   {universities.length === 0 ? (
                     <option value="">No university registered yet (Admin must add)</option>
@@ -283,215 +381,399 @@ export const LoginView: React.FC<LoginViewProps> = ({ onGoToAdmin }) => {
               </div>
             </div>
 
-            {authMode === 'register' && (
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Full Name</label>
-                  <div className="relative">
-                    <User className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-                    <input
-                      type="text"
-                      required
-                      value={name}
-                      onChange={e => setName(e.target.value)}
-                      placeholder={roleOption === 'driver' ? 'Ramu Yadav' : 'Your Name'}
-                      className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
-                    />
-                  </div>
+            {/* LOGIN MODE */}
+            {authMode === 'login' && (
+              <>
+                <div className="flex items-center justify-center gap-2 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => { setLoginMethod('otp'); resetOtpState(); }}
+                    className={`px-3 py-1.5 rounded-lg font-semibold transition-colors ${
+                      loginMethod === 'otp' ? 'bg-emerald-100 text-emerald-800' : 'text-slate-500 hover:bg-slate-100'
+                    }`}
+                  >
+                    Phone + OTP
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setLoginMethod('password'); resetOtpState(); }}
+                    className={`px-3 py-1.5 rounded-lg font-semibold transition-colors ${
+                      loginMethod === 'password' ? 'bg-emerald-100 text-emerald-800' : 'text-slate-500 hover:bg-slate-100'
+                    }`}
+                  >
+                    Email &amp; Password
+                  </button>
                 </div>
+
+                {loginMethod === 'otp' ? (
+                  <div className="space-y-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">Registered Phone Number</label>
+                      <div className="relative">
+                        <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                        <input
+                          type="tel"
+                          required
+                          value={loginPhone}
+                          onChange={e => setLoginPhone(e.target.value)}
+                          placeholder="+91 98765 43210"
+                          className="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    {otpSent && (
+                      <div className="space-y-2">
+                        {demoOtpHint && (
+                          <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-xl p-2.5 text-xs flex items-center justify-between">
+                            <span>Your 6-digit OTP:</span>
+                            <span className="font-mono font-extrabold text-sm tracking-widest">{demoOtpHint}</span>
+                          </div>
+                        )}
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-700 mb-1">Enter 6-digit OTP</label>
+                          <div className="relative">
+                            <KeyRound className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              required
+                              maxLength={6}
+                              value={otpCode}
+                              onChange={e => setOtpCode(e.target.value)}
+                              placeholder="123456"
+                              className="w-full pl-9 pr-3 py-2.5 text-sm font-mono tracking-widest border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        {roleOption === 'student' ? `College Email (${allowedDomains.join(', ')})` : 'Driver Email'}
+                      </label>
+                      <div className="relative">
+                        <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                        <input
+                          type="email"
+                          required
+                          value={email}
+                          onChange={e => setEmail(e.target.value)}
+                          placeholder={roleOption === 'student' ? `csm25052${allowedDomains[0] || '@tezu.ac.in'}` : 'driver@gmail.com'}
+                          className="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="block text-xs font-semibold text-slate-700">Password</label>
+                        <button
+                          type="button"
+                          onClick={() => { setAuthMode('forgot'); resetOtpState(); }}
+                          className="text-[11px] font-semibold text-emerald-700 hover:underline"
+                        >
+                          Forgot Password?
+                        </button>
+                      </div>
+                      <div className="relative">
+                        <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                        <input
+                          type="password"
+                          required
+                          minLength={6}
+                          value={password}
+                          onChange={e => setPassword(e.target.value)}
+                          placeholder="••••••••"
+                          className="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+
+            {/* FORGOT PASSWORD MODE */}
+            {authMode === 'forgot' && (
+              <div className="space-y-3 bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-slate-800">Reset Password via Phone OTP</span>
+                  <button
+                    type="button"
+                    onClick={() => { setAuthMode('login'); resetOtpState(); }}
+                    className="text-[11px] font-semibold text-slate-500 hover:text-slate-800"
+                  >
+                    Back to Sign In
+                  </button>
+                </div>
+
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Phone</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Registered Phone Number</label>
                   <div className="relative">
-                    <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                    <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                     <input
                       type="tel"
                       required
-                      value={phone}
-                      onChange={e => setPhone(e.target.value)}
-                      placeholder="+91 98765..."
-                      className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
+                      value={loginPhone}
+                      onChange={e => setLoginPhone(e.target.value)}
+                      placeholder="+91 98765 43210"
+                      className="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-200 rounded-xl bg-white focus:ring-2 focus:ring-emerald-500 outline-none"
                     />
                   </div>
                 </div>
+
+                {otpSent && (
+                  <>
+                    {demoOtpHint && (
+                      <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-xl p-2.5 text-xs flex items-center justify-between">
+                        <span>Reset OTP:</span>
+                        <span className="font-mono font-extrabold text-sm tracking-widest">{demoOtpHint}</span>
+                      </div>
+                    )}
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">6-digit OTP</label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        required
+                        maxLength={6}
+                        value={otpCode}
+                        onChange={e => setOtpCode(e.target.value)}
+                        placeholder="123456"
+                        className="w-full px-3 py-2.5 text-sm font-mono tracking-widest border border-slate-200 rounded-xl bg-white focus:ring-2 focus:ring-emerald-500 outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">New Password (min 6 chars)</label>
+                      <input
+                        type="password"
+                        required
+                        minLength={6}
+                        value={newPassword}
+                        onChange={e => setNewPassword(e.target.value)}
+                        placeholder="••••••••"
+                        className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-xl bg-white focus:ring-2 focus:ring-emerald-500 outline-none"
+                      />
+                    </div>
+                  </>
+                )}
               </div>
             )}
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                {roleOption === 'student' ? `College Email (${allowedDomains.join(', ')})` : 'Driver Email'}
-              </label>
-              <div className="relative">
-                <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={e => setEmail(e.target.value)}
-                  placeholder={roleOption === 'student' ? `csm25052${allowedDomains[0] || '@tezu.ac.in'}` : 'driver@gmail.com'}
-                  className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
-                />
-              </div>
-            </div>
-
-            {authMode === 'register' && roleOption === 'student' && (
+            {/* REGISTER MODE */}
+            {authMode === 'register' && (
               <>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Roll No / ID</label>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Full Name</label>
                     <div className="relative">
-                      <Hash className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                      <User className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                       <input
                         type="text"
                         required
-                        value={rollNo}
-                        onChange={e => setRollNo(e.target.value)}
-                        placeholder="CSM25052"
-                        className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
+                        value={name}
+                        onChange={e => setName(e.target.value)}
+                        placeholder={roleOption === 'driver' ? 'Ramu Yadav' : 'Your Name'}
+                        className="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
                       />
                     </div>
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Gender</label>
-                    <select
-                      value={gender}
-                      onChange={e => setGender(e.target.value as 'Female' | 'Male' | 'Other')}
-                      className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white focus:ring-2 focus:ring-emerald-500 outline-none"
-                    >
-                      <option value="Male">Male</option>
-                      <option value="Female">Female</option>
-                      <option value="Other">Other</option>
-                    </select>
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Department</label>
-                    <input
-                      type="text"
-                      value={department}
-                      onChange={e => setDepartment(e.target.value)}
-                      className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Hostel / Locality</label>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Phone Number</label>
                     <div className="relative">
-                      <Building2 className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                      <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                       <input
-                        type="text"
-                        value={hostel}
-                        onChange={e => setHostel(e.target.value)}
-                        className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
+                        type="tel"
+                        required
+                        value={phone}
+                        onChange={e => setPhone(e.target.value)}
+                        placeholder="+91 98765 43210"
+                        className="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
                       />
                     </div>
                   </div>
                 </div>
-              </>
-            )}
 
-            {authMode === 'register' && roleOption === 'driver' && (
-              <>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Vehicle Number</label>
-                    <input
-                      type="text"
-                      required
-                      value={vehicleNumber}
-                      onChange={e => setVehicleNumber(e.target.value)}
-                      placeholder="AS-12-TT-1042"
-                      className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-teal-500 outline-none uppercase"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Vehicle Type</label>
-                    <select
-                      value={vehicleType}
-                      onChange={e => setVehicleType(e.target.value as 'tomtom' | 'auto')}
-                      className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white focus:ring-2 focus:ring-teal-500 outline-none"
-                    >
-                      <option value="tomtom">TomTom E-Rickshaw</option>
-                      <option value="auto">Auto-Rickshaw</option>
-                    </select>
-                  </div>
-                </div>
-
-                {/* Standby Stop Point chosen from University Admin's list */}
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Standby Stop Point (Set by University Admin)
+                    {roleOption === 'student' ? `College Email (${allowedDomains.join(', ')})` : 'Driver Email'}
                   </label>
                   <div className="relative">
-                    <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-                    {univCheckpoints.length > 0 ? (
-                      <select
-                        required
-                        value={standbyZone}
-                        onChange={e => setStandbyZone(e.target.value)}
-                        className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-xl bg-white focus:ring-2 focus:ring-teal-500 outline-none"
-                      >
-                        {univCheckpoints.map(cp => (
-                          <option key={cp.id} value={cp.name}>
-                            {cp.name} ({cp.category})
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <input
-                        type="text"
-                        required
-                        value={standbyZone}
-                        onChange={e => setStandbyZone(e.target.value)}
-                        placeholder="No stop points added by admin yet — enter standby spot"
-                        className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-teal-500 outline-none"
-                      />
-                    )}
+                    <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                    <input
+                      type="email"
+                      required
+                      value={email}
+                      onChange={e => setEmail(e.target.value)}
+                      placeholder={roleOption === 'student' ? `csm25052${allowedDomains[0] || '@tezu.ac.in'}` : 'driver@gmail.com'}
+                      className="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
+                    />
                   </div>
                 </div>
 
-                {/* Driving License Upload */}
+                {roleOption === 'student' && (
+                  <>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">Roll No / ID</label>
+                        <div className="relative">
+                          <Hash className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                          <input
+                            type="text"
+                            required
+                            value={rollNo}
+                            onChange={e => setRollNo(e.target.value)}
+                            placeholder="CSM25052"
+                            className="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">Gender</label>
+                        <select
+                          value={gender}
+                          onChange={e => setGender(e.target.value as 'Female' | 'Male' | 'Other')}
+                          className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-xl bg-white focus:ring-2 focus:ring-emerald-500 outline-none"
+                        >
+                          <option value="Male">Male</option>
+                          <option value="Female">Female</option>
+                          <option value="Other">Other</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">Department</label>
+                        <input
+                          type="text"
+                          value={department}
+                          onChange={e => setDepartment(e.target.value)}
+                          className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">Hostel / Locality</label>
+                        <div className="relative">
+                          <Building2 className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                          <input
+                            type="text"
+                            value={hostel}
+                            onChange={e => setHostel(e.target.value)}
+                            className="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {roleOption === 'driver' && (
+                  <>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">Vehicle Number</label>
+                        <input
+                          type="text"
+                          required
+                          value={vehicleNumber}
+                          onChange={e => setVehicleNumber(e.target.value)}
+                          placeholder="AS-12-TT-1042"
+                          className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-teal-500 outline-none uppercase"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">Vehicle Type</label>
+                        <select
+                          value={vehicleType}
+                          onChange={e => setVehicleType(e.target.value as 'tomtom' | 'auto')}
+                          className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-xl bg-white focus:ring-2 focus:ring-teal-500 outline-none"
+                        >
+                          <option value="tomtom">TomTom E-Rickshaw</option>
+                          <option value="auto">Auto-Rickshaw</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        Standby Stop Point (Set by University Admin)
+                      </label>
+                      <div className="relative">
+                        <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                        {univCheckpoints.length > 0 ? (
+                          <select
+                            required
+                            value={standbyZone}
+                            onChange={e => setStandbyZone(e.target.value)}
+                            className="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-200 rounded-xl bg-white focus:ring-2 focus:ring-teal-500 outline-none"
+                          >
+                            {univCheckpoints.map(cp => (
+                              <option key={cp.id} value={cp.name}>
+                                {cp.name} ({cp.category})
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <input
+                            type="text"
+                            required
+                            value={standbyZone}
+                            onChange={e => setStandbyZone(e.target.value)}
+                            placeholder="Enter standby spot"
+                            className="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-teal-500 outline-none"
+                          />
+                        )}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        Upload Driving License (Required for Admin Verification)
+                      </label>
+                      <label className="flex items-center justify-center gap-2 w-full px-3 py-2.5 border-2 border-dashed border-slate-300 hover:border-teal-500 rounded-xl cursor-pointer bg-slate-50 hover:bg-teal-50/40 transition-colors text-xs font-semibold text-slate-700">
+                        {licenseFileName ? (
+                          <>
+                            <FileText className="w-4 h-4 text-emerald-600" />
+                            <span className="truncate max-w-[240px] text-emerald-700">{licenseFileName}</span>
+                          </>
+                        ) : (
+                          <>
+                            <Upload className="w-4 h-4 text-teal-600" />
+                            <span>Choose Image or PDF (Max 5MB)</span>
+                          </>
+                        )}
+                        <input
+                          type="file"
+                          accept="image/*,.pdf"
+                          onChange={handleLicenseUpload}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+                  </>
+                )}
+
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Upload Driving License (Required for Admin Verification)
-                  </label>
-                  <label className="flex items-center justify-center gap-2 w-full px-3 py-2.5 border-2 border-dashed border-slate-300 hover:border-teal-500 rounded-xl cursor-pointer bg-slate-50 hover:bg-teal-50/40 transition-colors text-xs font-semibold text-slate-700">
-                    {licenseFileName ? (
-                      <>
-                        <FileText className="w-4 h-4 text-emerald-600" />
-                        <span className="truncate max-w-[240px] text-emerald-700">{licenseFileName}</span>
-                      </>
-                    ) : (
-                      <>
-                        <Upload className="w-4 h-4 text-teal-600" />
-                        <span>Choose Image or PDF (Max 5MB)</span>
-                      </>
-                    )}
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Password</label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                     <input
-                      type="file"
-                      accept="image/*,.pdf"
-                      onChange={handleLicenseUpload}
-                      className="hidden"
+                      type="password"
+                      required
+                      minLength={6}
+                      value={password}
+                      onChange={e => setPassword(e.target.value)}
+                      placeholder="••••••••"
+                      className="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
                     />
-                  </label>
+                  </div>
                 </div>
               </>
             )}
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Password</label>
-              <div className="relative">
-                <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-                <input
-                  type="password"
-                  required
-                  minLength={6}
-                  value={password}
-                  onChange={e => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
-                />
-              </div>
-            </div>
 
             <button
               type="submit"
@@ -501,8 +783,16 @@ export const LoginView: React.FC<LoginViewProps> = ({ onGoToAdmin }) => {
               <span>
                 {loading
                   ? 'Please wait...'
+                  : authMode === 'forgot'
+                  ? otpSent
+                    ? 'Reset Password'
+                    : 'Send Reset OTP'
                   : authMode === 'login'
-                  ? `Sign In as ${roleOption === 'student' ? 'Host / Pillion' : 'Driver'}`
+                  ? loginMethod === 'otp'
+                    ? otpSent
+                      ? 'Verify OTP & Sign In'
+                      : 'Send Login OTP'
+                    : `Sign In as ${roleOption === 'student' ? 'Host / Pillion' : 'Driver'}`
                   : `Submit ${roleOption === 'student' ? 'Host / Pillion' : 'Driver'} Registration`}
               </span>
               <ArrowRight className="w-4 h-4" />

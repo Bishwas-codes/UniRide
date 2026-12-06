@@ -304,7 +304,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
       {/* Mobile Bottom Nav for Web App */}
       {!isAdmin && (
-        <div className="lg:hidden flex items-center justify-around border-t border-slate-100 bg-white py-1.5 px-2 text-[11px] font-semibold text-slate-600">
+        <div className="lg:hidden flex items-center justify-around border-t border-slate-100 bg-white pt-1.5 px-2 safe-pb text-[11px] font-semibold text-slate-600">
           {!isDriver ? (
             <>
               <button

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '../context/AppContext';
 import {
   Car,
@@ -9,12 +9,13 @@ import {
   Users,
   CheckCircle2,
   Radio,
-  HandHeart
+  HandHeart,
+  Navigation
 } from 'lucide-react';
 import { formatTimeAmPm, formatDatePretty } from '../utils/fareCalculator';
 
 export const DriverDashboardView: React.FC = () => {
-  const { currentUser, drivers, ridePools, checkpoints, updateDriverStatus, expressInterestInPool } = useApp();
+  const { currentUser, drivers, ridePools, checkpoints, updateDriverStatus, updateDriverLocation, expressInterestInPool } = useApp();
 
   const myDriver =
     drivers.find(d => d.id === currentUser?.driverId) ||
@@ -25,11 +26,69 @@ export const DriverDashboardView: React.FC = () => {
   const [savedZoneToast, setSavedZoneToast] = useState(false);
   const [offerFares, setOfferFares] = useState<Record<string, string>>({});
   const [interestToast, setInterestToast] = useState<Record<string, string>>({});
+  const [sharingLocation, setSharingLocation] = useState(false);
+  const [locError, setLocError] = useState("");
+  const watchIdRef = useRef<number | null>(null);
+
+  const stopLocationWatch = () => {
+    if (watchIdRef.current !== null && navigator.geolocation) {
+      navigator.geolocation.clearWatch(watchIdRef.current);
+      watchIdRef.current = null;
+    }
+    setSharingLocation(false);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (watchIdRef.current !== null && navigator.geolocation) {
+        navigator.geolocation.clearWatch(watchIdRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (myDriver && myDriver.currentStatus !== "AVAILABLE" && sharingLocation) {
+      stopLocationWatch();
+    }
+  }, [myDriver?.currentStatus]);
+
+  const toggleLiveLocation = () => {
+    if (!myDriver) return;
+    setLocError("");
+    if (myDriver.currentStatus !== "AVAILABLE") {
+      setLocError("Set your status to AVAILABLE to share live location.");
+      return;
+    }
+    if (sharingLocation) {
+      stopLocationWatch();
+      updateDriverLocation(myDriver.id, null);
+      return;
+    }
+    if (!navigator.geolocation) {
+      setLocError("GPS geolocation is not supported on this browser.");
+      return;
+    }
+    setSharingLocation(true);
+    watchIdRef.current = navigator.geolocation.watchPosition(
+      (pos) => {
+        updateDriverLocation(myDriver.id, {
+          lat: Number(pos.coords.latitude.toFixed(5)),
+          lng: Number(pos.coords.longitude.toFixed(5)),
+        });
+      },
+      (err) => {
+        setLocError(err.message || "Unable to get GPS location. Allow location permission.");
+        stopLocationWatch();
+      },
+      { enableHighAccuracy: true, maximumAge: 10000 }
+    );
+  };
 
   const activePools = ridePools.filter(p => p.status === 'LOOKING' || p.status === 'FULL');
 
   const handleStatusChange = (status: 'AVAILABLE' | 'BUSY' | 'OFFLINE') => {
     if (!myDriver) return;
+    if (status !== "AVAILABLE") stopLocationWatch();
     updateDriverStatus(myDriver.id, status, standbyInput);
   };
 
@@ -110,6 +169,41 @@ export const DriverDashboardView: React.FC = () => {
             </div>
           )}
         </div>
+
+
+        {/* Live GPS Location Sharing (ONLY when AVAILABLE) */}
+        {myDriver && (
+          <div className="mt-4 pt-4 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="text-xs">
+              <div className="font-bold text-white flex items-center gap-1.5">
+                <Navigation className="w-3.5 h-3.5 text-emerald-400" />
+                Live GPS Location {myDriver.currentStatus === "AVAILABLE" ? "(Available Only)" : "(Hidden while " + myDriver.currentStatus + ")"}
+              </div>
+              <p className="text-[11px] text-slate-300 mt-0.5">
+                {myDriver.currentStatus !== "AVAILABLE"
+                  ? "Switch status to AVAILABLE to share your live location with students."
+                  : myDriver.liveLocation
+                  ? `Live at ${myDriver.liveLocation.lat}, ${myDriver.liveLocation.lng} (updated ${myDriver.liveLocation.updatedAt})`
+                  : "Not sharing live location yet."}
+              </p>
+              {locError && <p className="text-[11px] text-amber-300 mt-1">{locError}</p>}
+            </div>
+            {myDriver.currentStatus === "AVAILABLE" && (
+              <button
+                type="button"
+                onClick={toggleLiveLocation}
+                className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors shrink-0 ${
+                  sharingLocation || myDriver.liveLocation
+                    ? "bg-rose-500 hover:bg-rose-600 text-white"
+                    : "bg-emerald-500 hover:bg-emerald-400 text-slate-950"
+                }`}
+              >
+                <Navigation className="w-3.5 h-3.5" />
+                {sharingLocation || myDriver.liveLocation ? "Stop Sharing Location" : "Share Live Location"}
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Update Standby Zone */}
         {myDriver && (

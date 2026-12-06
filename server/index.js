@@ -129,6 +129,24 @@ function getAdminUniversity(adminId) {
   return db.prepare('SELECT id, name, admin_id as adminId, created_at as createdAt FROM universities WHERE admin_id = ?').get(adminId);
 }
 
+
+function normalizePhoneKey(phone) {
+  const digits = String(phone || "").replace(/\D/g, "");
+  return digits.length > 10 ? digits.slice(-10) : digits;
+}
+
+function findUserByPhone(phone, expectedRole, universityId) {
+  const key = normalizePhoneKey(phone);
+  if (!key || key.length < 7) return null;
+  const all = getAllFromTable("users");
+  return all.find((u) => {
+    if (normalizePhoneKey(u.phone) !== key) return false;
+    if (expectedRole && u.role !== expectedRole) return false;
+    if (universityId && u.role !== "admin" && u.universityId !== universityId) return false;
+    return true;
+  }) || null;
+}
+
 // ── Health & Bootstrap ───────────────────────────────────────────
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', database: 'sqlite', timestamp: new Date().toISOString() });
@@ -189,7 +207,11 @@ app.get('/api/bootstrap', (req, res) => {
     universities,
     checkpoints: univId ? checkpoints.filter((c) => c.universityId === univId) : checkpoints,
     pools: univId ? allPools.filter((p) => p.universityId === univId) : allPools,
-    drivers: univId ? allDrivers.filter((d) => d.universityId === univId && d.verifiedByProctor) : [],
+    drivers: univId
+      ? allDrivers
+          .filter((d) => d.universityId === univId && d.verifiedByProctor)
+          .map((d) => (d.currentStatus === "AVAILABLE" ? d : { ...d, liveLocation: null }))
+      : [],
     lostItems: univId ? allLost.filter((l) => !l.universityId || l.universityId === univId) : allLost,
     notifications,
     allowedDomains,
@@ -380,6 +402,111 @@ app.post('/api/auth/login', (req, res) => {
 
   const token = createSession(user.id);
   res.json({ success: true, user, token });
+});
+
+
+app.post("/api/auth/request-otp", (req, res) => {
+  const { phone, expectedRole, universityId, purpose = "login" } = req.body || {};
+  const role = expectedRole === "driver" ? "driver" : "student";
+  if (!phone) return res.status(400).json({ success: false, error: "Phone number is required." });
+  if (!universityId) return res.status(400).json({ success: false, error: "Please choose your University / College." });
+
+  const user = findUserByPhone(phone, role, universityId);
+  if (!user) {
+    return res.status(404).json({
+      success: false,
+      error: "No registered account found with this phone number for the selected university and role.",
+    });
+  }
+
+  if (user.role === "driver") {
+    const drv = user.driverId ? getDriverById(user.driverId) : null;
+    if (!drv || !drv.verifiedByProctor) {
+      return res.status(403).json({
+        success: false,
+        pendingVerification: true,
+        error: `Verification Pending: Your Driving License has not been verified yet by the ${user.universityName || "university"} Admin.`,
+      });
+    }
+  }
+
+  const phoneKey = normalizePhoneKey(phone);
+  const code = String(crypto.randomInt(100000, 999999));
+  const expiresAt = Date.now() + 5 * 60 * 1000;
+  const otpId = `otp-${Date.now()}-${crypto.randomInt(100, 999)}`;
+
+  db.prepare("INSERT INTO otp_codes (id, phone_key, user_id, purpose, code, expires_at, used) VALUES (?, ?, ?, ?, ?, ?, 0)")
+    .run(otpId, phoneKey, user.id, purpose, code, expiresAt);
+
+  res.json({
+    success: true,
+    demoOtp: code,
+    message: `OTP generated for ${user.phone}. Valid for 5 minutes.`,
+  });
+});
+
+app.post("/api/auth/verify-otp-login", (req, res) => {
+  const { phone, otp, expectedRole, universityId } = req.body || {};
+  const role = expectedRole === "driver" ? "driver" : "student";
+  if (!phone || !otp) {
+    return res.status(400).json({ success: false, error: "Phone number and OTP are required." });
+  }
+  const user = findUserByPhone(phone, role, universityId);
+  if (!user) {
+    return res.status(404).json({ success: false, error: "Account not found." });
+  }
+
+  if (user.role === "driver") {
+    const drv = user.driverId ? getDriverById(user.driverId) : null;
+    if (!drv || !drv.verifiedByProctor) {
+      return res.status(403).json({
+        success: false,
+        pendingVerification: true,
+        error: `Verification Pending: Your Driving License has not been verified yet by the ${user.universityName || "university"} Admin.`,
+      });
+    }
+  }
+
+  const phoneKey = normalizePhoneKey(phone);
+  const row = db.prepare(
+    "SELECT id, code, expires_at, used FROM otp_codes WHERE phone_key = ? AND user_id = ? AND purpose = 'login' ORDER BY expires_at DESC LIMIT 1"
+  ).get(phoneKey, user.id);
+
+  if (!row || row.used || row.expires_at < Date.now() || row.code !== String(otp).trim()) {
+    return res.status(401).json({ success: false, error: "Invalid or expired OTP." });
+  }
+
+  db.prepare("UPDATE otp_codes SET used = 1 WHERE id = ?").run(row.id);
+  const token = createSession(user.id);
+  res.json({ success: true, user, token });
+});
+
+app.post("/api/auth/reset-password", (req, res) => {
+  const { phone, otp, newPassword, expectedRole, universityId } = req.body || {};
+  const role = expectedRole === "driver" ? "driver" : "student";
+  if (!phone || !otp || !newPassword) {
+    return res.status(400).json({ success: false, error: "Phone, OTP, and new password are required." });
+  }
+  if (String(newPassword).length < 6) {
+    return res.status(400).json({ success: false, error: "New password must be at least 6 characters." });
+  }
+  const user = findUserByPhone(phone, role, universityId);
+  if (!user) {
+    return res.status(404).json({ success: false, error: "Account not found." });
+  }
+
+  const phoneKey = normalizePhoneKey(phone);
+  const row = db.prepare(
+    "SELECT id, code, expires_at, used FROM otp_codes WHERE phone_key = ? AND user_id = ? AND purpose = 'reset' ORDER BY expires_at DESC LIMIT 1"
+  ).get(phoneKey, user.id);
+
+  if (!row || row.used || row.expires_at < Date.now() || row.code !== String(otp).trim()) {
+    return res.status(401).json({ success: false, error: "Invalid or expired OTP." });
+  }
+
+  db.prepare("UPDATE otp_codes SET used = 1 WHERE id = ?").run(row.id);
+  db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(hashPassword(String(newPassword)), user.id);
+  res.json({ success: true, message: "Password updated! You can now sign in with your new password." });
 });
 
 app.post('/api/auth/logout', (req, res) => {
@@ -999,9 +1126,32 @@ app.patch('/api/drivers/:id/status', (req, res) => {
   const drv = getDriverById(req.params.id);
   if (!drv) return res.status(404).json({ error: 'Driver not found' });
   drv.currentStatus = req.body.status;
+  if (req.body.status !== "AVAILABLE") drv.liveLocation = null;
   if (req.body.standbyZone) drv.standbyZone = req.body.standbyZone;
   db.prepare('UPDATE drivers SET data_json = ? WHERE id = ?').run(JSON.stringify(drv), drv.id);
   broadcast('drivers');
+  res.json({ success: true, driver: drv });
+});
+
+
+app.patch("/api/drivers/:id/location", (req, res) => {
+  const currentUser = requireAuth(req, res);
+  if (!currentUser) return;
+  const drv = getDriverById(req.params.id);
+  if (!drv) return res.status(404).json({ error: "Driver not found" });
+
+  const { lat, lng, clear } = req.body || {};
+  if (clear || drv.currentStatus !== "AVAILABLE") {
+    drv.liveLocation = null;
+  } else if (typeof lat === "number" && typeof lng === "number") {
+    drv.liveLocation = {
+      lat,
+      lng,
+      updatedAt: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+    };
+  }
+  db.prepare("UPDATE drivers SET data_json = ? WHERE id = ?").run(JSON.stringify(drv), drv.id);
+  broadcast("drivers");
   res.json({ success: true, driver: drv });
 });
 

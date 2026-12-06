@@ -57,6 +57,10 @@ interface AppContextType {
   registerAccount: (
     data: RegisterPayload
   ) => Promise<{ success: boolean; error?: string; pendingVerification?: boolean; message?: string }>;
+  requestOtp: (phone: string, expectedRole: "student" | "driver", universityId: string, purpose?: "login" | "reset") => Promise<{ success: boolean; error?: string; demoOtp?: string; pendingVerification?: boolean }>;
+  loginWithOtp: (phone: string, otp: string, expectedRole: "student" | "driver", universityId: string) => Promise<{ success: boolean; error?: string; pendingVerification?: boolean }>;
+  resetPasswordWithOtp: (phone: string, otp: string, newPassword: string, expectedRole: "student" | "driver", universityId: string) => Promise<{ success: boolean; error?: string; message?: string }>;
+  updateDriverLocation: (driverId: string, coords: { lat: number; lng: number } | null) => Promise<void>;
   logout: () => Promise<void>;
   updateUserProfile: (data: Partial<User>) => void;
   toggleStudentVerification: (userId: string) => void;
@@ -255,6 +259,95 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } catch {
       return { success: false, error: 'Unable to reach server.' };
     }
+  };
+
+
+  const requestOtp = async (
+    phone: string,
+    expectedRole: "student" | "driver",
+    universityId: string,
+    purpose: "login" | "reset" = "login"
+  ) => {
+    try {
+      const res = await fetch("/api/auth/request-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone, expectedRole, universityId, purpose }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        return { success: false, error: data.error || "Failed to send OTP.", pendingVerification: Boolean(data.pendingVerification) };
+      }
+      return { success: true, demoOtp: data.demoOtp };
+    } catch {
+      return { success: false, error: "Unable to reach server." };
+    }
+  };
+
+  const loginWithOtp = async (
+    phone: string,
+    otp: string,
+    expectedRole: "student" | "driver",
+    universityId: string
+  ) => {
+    try {
+      const res = await fetch("/api/auth/verify-otp-login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone, otp, expectedRole, universityId }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        return { success: false, error: data.error || "Invalid OTP.", pendingVerification: Boolean(data.pendingVerification) };
+      }
+      setAuthToken(data.token);
+      setCurrentUser(data.user);
+      await fetchBootstrap(data.token);
+      return { success: true };
+    } catch {
+      return { success: false, error: "Unable to reach server." };
+    }
+  };
+
+  const resetPasswordWithOtp = async (
+    phone: string,
+    otp: string,
+    newPassword: string,
+    expectedRole: "student" | "driver",
+    universityId: string
+  ) => {
+    try {
+      const res = await fetch("/api/auth/reset-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone, otp, newPassword, expectedRole, universityId }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) return { success: false, error: data.error || "Reset failed." };
+      return { success: true, message: data.message };
+    } catch {
+      return { success: false, error: "Unable to reach server." };
+    }
+  };
+
+  const updateDriverLocation = async (driverId: string, coords: { lat: number; lng: number } | null) => {
+    setDrivers(prev =>
+      prev.map(d =>
+        d.id === driverId
+          ? {
+              ...d,
+              liveLocation: coords
+                ? { ...coords, updatedAt: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) }
+                : null,
+            }
+          : d
+      )
+    );
+    await fetch(`/api/drivers/${driverId}/location`, {
+      method: "PATCH",
+      headers: apiHeaders(),
+      body: JSON.stringify(coords ? coords : { clear: true }),
+    }).catch(() => {});
   };
 
   const logout = async () => {
@@ -743,7 +836,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setDrivers(prev =>
       prev.map(d =>
         d.id === driverId
-          ? { ...d, currentStatus: status, ...(standbyZone ? { standbyZone } : {}) }
+          ? { ...d, currentStatus: status, ...(status !== "AVAILABLE" ? { liveLocation: null } : {}), ...(standbyZone ? { standbyZone } : {}) }
           : d
       )
     );
@@ -877,6 +970,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         isLiveConnected,
         isLoadingBackend,
         login,
+        requestOtp,
+        loginWithOtp,
+        resetPasswordWithOtp,
+        updateDriverLocation,
         registerAccount,
         logout,
         updateUserProfile,

@@ -111,7 +111,7 @@ export const RideDetailsModal: React.FC<RideDetailsModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto">
-      <div className="bg-white rounded-3xl shadow-2xl w-full max-w-3xl overflow-hidden border border-slate-100 my-4 sm:my-8 animate-in fade-in zoom-in-95 duration-200 flex flex-col max-h-[90vh]">
+      <div className="bg-white rounded-3xl shadow-2xl w-full max-w-3xl overflow-hidden border border-slate-100 my-4 sm:my-8 animate-in fade-in zoom-in-95 duration-200 flex flex-col max-h-[92dvh]">
         {/* Top Header */}
         <div className="bg-gradient-to-r from-emerald-600 via-teal-700 to-emerald-800 p-5 sm:p-6 text-white relative shrink-0">
           <button
@@ -214,7 +214,7 @@ export const RideDetailsModal: React.FC<RideDetailsModalProps> = ({
         </div>
 
         {/* Tab Switcher */}
-        <div className="flex border-b border-slate-200 px-6 bg-slate-50/50 shrink-0">
+        <div className="flex border-b border-slate-200 px-4 sm:px-6 bg-slate-50/50 shrink-0 overflow-x-auto whitespace-nowrap">
           <button
             onClick={() => setActiveTab('roster')}
             className={`py-3 px-4 font-bold text-xs border-b-2 transition-all flex items-center gap-1.5 ${
