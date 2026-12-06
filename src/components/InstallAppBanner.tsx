@@ -8,9 +8,8 @@ interface BeforeInstallPromptEvent extends Event {
 
 export const InstallAppBanner: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [isIos, setIsIos] = useState(false);
   const [isStandalone, setIsStandalone] = useState(false);
-  const [showIosGuide, setShowIosGuide] = useState(false);
+  const [showGuide, setShowGuide] = useState(false);
   const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => {
@@ -18,10 +17,6 @@ export const InstallAppBanner: React.FC<{ compact?: boolean }> = ({ compact = fa
       window.matchMedia('(display-mode: standalone)').matches ||
       (window.navigator as any).standalone === true;
     setIsStandalone(standalone);
-
-    const ua = window.navigator.userAgent.toLowerCase();
-    const ios = /iphone|ipad|ipod/.test(ua);
-    setIsIos(ios);
 
     const handler = (e: Event) => {
       e.preventDefault();
@@ -32,7 +27,10 @@ export const InstallAppBanner: React.FC<{ compact?: boolean }> = ({ compact = fa
   }, []);
 
   if (isStandalone || dismissed) return null;
-  if (!deferredPrompt && !isIos) return null;
+
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent.toLowerCase() : '';
+  const isIos = /iphone|ipad|ipod/.test(ua);
+  const isMacSafari = /macintosh/.test(ua) && /safari/.test(ua) && !/chrome|crios|edg/.test(ua);
 
   const handleInstall = async () => {
     if (deferredPrompt) {
@@ -41,8 +39,8 @@ export const InstallAppBanner: React.FC<{ compact?: boolean }> = ({ compact = fa
       if (choice.outcome === 'accepted') {
         setDeferredPrompt(null);
       }
-    } else if (isIos) {
-      setShowIosGuide(!showIosGuide);
+    } else {
+      setShowGuide(!showGuide);
     }
   };
 
@@ -70,7 +68,9 @@ export const InstallAppBanner: React.FC<{ compact?: boolean }> = ({ compact = fa
           <div>
             <div className="font-bold text-white">Install UniRide Web App</div>
             <div className="text-[11px] text-emerald-200">
-              Add to your home screen for full-screen mobile app mode
+              {deferredPrompt
+                ? 'Tap Install for full-screen mobile/desktop app mode'
+                : 'Add to your home screen or Dock for app mode'}
             </div>
           </div>
         </div>
@@ -81,7 +81,7 @@ export const InstallAppBanner: React.FC<{ compact?: boolean }> = ({ compact = fa
             className="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold rounded-xl text-[11px] flex items-center gap-1"
           >
             <Download className="w-3.5 h-3.5" />
-            Install
+            {deferredPrompt ? 'Install' : 'How to Install'}
           </button>
           <button
             type="button"
@@ -94,10 +94,21 @@ export const InstallAppBanner: React.FC<{ compact?: boolean }> = ({ compact = fa
         </div>
       </div>
 
-      {showIosGuide && (
-        <div className="bg-slate-900/90 rounded-xl p-2.5 text-[11px] text-slate-200 border border-slate-700">
-          On iPhone/iPad Safari: tap the <strong>Share</strong> icon at the bottom, then tap{' '}
-          <strong>Add to Home Screen</strong>.
+      {showGuide && !deferredPrompt && (
+        <div className="bg-slate-900/90 rounded-xl p-2.5 text-[11px] text-slate-200 border border-slate-700 space-y-1">
+          {isIos ? (
+            <p>
+              <strong>iPhone / iPad Safari:</strong> Tap the <strong>Share</strong> icon (square with arrow) at the bottom, then tap <strong>Add to Home Screen</strong>.
+            </p>
+          ) : isMacSafari ? (
+            <p>
+              <strong>Mac Safari:</strong> Click <strong>File → Add to Dock…</strong> in the top menu bar (or Share → Add to Dock).
+            </p>
+          ) : (
+            <p>
+              <strong>Chrome / Android / Edge:</strong> Click the <strong>Install icon</strong> in the right side of the address bar, or open the browser menu (<strong>⋮</strong>) → <strong>Install UniRide</strong> / <strong>Add to Home screen</strong>.
+            </p>
+          )}
         </div>
       )}
     </div>
