@@ -1,0 +1,1129 @@
+import express from 'express';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { db, hashPassword, verifyPassword } from './db.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DIST_DIR = path.join(__dirname, '..', 'dist');
+const PORT = Number(process.env.PORT || 3001);
+
+const app = express();
+app.use(express.json({ limit: '10mb' }));
+
+// ── SSE Real-time Broadcast ──────────────────────────────────────
+const sseClients = new Set();
+
+function broadcast(scope = 'all', meta = {}) {
+  const payload = JSON.stringify({ scope, meta, ts: Date.now() });
+  for (const res of sseClients) {
+    try {
+      res.write(`event: sync\ndata: ${payload}\n\n`);
+    } catch {
+      sseClients.delete(res);
+    }
+  }
+}
+
+app.get('/api/events', (req, res) => {
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+  res.flushHeaders?.();
+  res.write(`event: connected\ndata: ${JSON.stringify({ ok: true })}\n\n`);
+  sseClients.add(res);
+
+  const heartbeat = setInterval(() => {
+    try {
+      res.write(': ping\n\n');
+    } catch {
+      clearInterval(heartbeat);
+      sseClients.delete(res);
+    }
+  }, 25000);
+
+  req.on('close', () => {
+    clearInterval(heartbeat);
+    sseClients.delete(res);
+  });
+});
+
+// ── Helpers ──────────────────────────────────────────────────────
+function getAllFromTable(table, orderBy = '') {
+  const rows = db.prepare(`SELECT data_json FROM ${table} ${orderBy}`).all();
+  return rows.map((r) => JSON.parse(r.data_json));
+}
+
+function getUserById(id) {
+  const row = db.prepare('SELECT data_json FROM users WHERE id = ?').get(id);
+  return row ? JSON.parse(row.data_json) : null;
+}
+
+function getDriverById(id) {
+  const row = db.prepare('SELECT data_json FROM drivers WHERE id = ?').get(id);
+  return row ? JSON.parse(row.data_json) : null;
+}
+
+function getPoolById(id) {
+  const row = db.prepare('SELECT data_json FROM pools WHERE id = ?').get(id);
+  return row ? JSON.parse(row.data_json) : null;
+}
+
+function savePool(pool) {
+  db.prepare('INSERT OR REPLACE INTO pools (id, host_id, status, data_json, created_at) VALUES (?, ?, ?, ?, ?)')
+    .run(pool.id, pool.hostId, pool.status, JSON.stringify(pool), pool.createdAt || new Date().toISOString());
+}
+
+function addNotification(notif) {
+  db.prepare('INSERT OR REPLACE INTO notifications (id, user_id, data_json, timestamp) VALUES (?, ?, ?, ?)')
+    .run(notif.id, notif.userId, JSON.stringify(notif), notif.timestamp);
+}
+
+function createSession(userId) {
+  const token = crypto.randomBytes(24).toString('hex');
+  db.prepare('INSERT INTO sessions (token, user_id, created_at) VALUES (?, ?, ?)')
+    .run(token, userId, new Date().toISOString());
+  return token;
+}
+
+function getAuthUser(req) {
+  const auth = req.headers.authorization || '';
+  const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+  if (!token) return null;
+  const sess = db.prepare('SELECT user_id FROM sessions WHERE token = ?').get(token);
+  if (!sess) return null;
+  return getUserById(sess.user_id);
+}
+
+function requireAuth(req, res) {
+  const user = getAuthUser(req);
+  if (!user) {
+    res.status(401).json({ success: false, error: 'Authentication required. Please sign in.' });
+    return null;
+  }
+  return user;
+}
+
+function getAllowedDomains() {
+  const rows = db.prepare('SELECT domain FROM allowed_domains ORDER BY created_at ASC').all();
+  return rows.map((r) => r.domain);
+}
+
+function isEmailAllowedForHost(email) {
+  const normalized = String(email || '').trim().toLowerCase();
+  const domains = getAllowedDomains();
+  if (domains.length === 0) return true;
+  return domains.some((d) => normalized.endsWith(d.toLowerCase()));
+}
+
+function getUniversities() {
+  return db.prepare('SELECT id, name, admin_id as adminId, created_at as createdAt FROM universities ORDER BY name ASC').all();
+}
+
+function getUniversityById(id) {
+  return db.prepare('SELECT id, name, admin_id as adminId, created_at as createdAt FROM universities WHERE id = ?').get(id);
+}
+
+function getAdminUniversity(adminId) {
+  return db.prepare('SELECT id, name, admin_id as adminId, created_at as createdAt FROM universities WHERE admin_id = ?').get(adminId);
+}
+
+// ── Health & Bootstrap ───────────────────────────────────────────
+app.get('/api/health', (_req, res) => {
+  res.json({ status: 'ok', database: 'sqlite', timestamp: new Date().toISOString() });
+});
+
+app.get('/api/bootstrap', (req, res) => {
+  const currentUser = getAuthUser(req);
+  const universities = getUniversities();
+  const checkpoints = db.prepare('SELECT id, university_id as universityId, name, category, description FROM checkpoints').all();
+  const allowedDomains = getAllowedDomains();
+
+  if (!currentUser) {
+    return res.json({
+      currentUser: null,
+      users: [],
+      universities,
+      checkpoints,
+      pools: [],
+      drivers: [],
+      lostItems: [],
+      notifications: [],
+      allowedDomains,
+    });
+  }
+
+  const allDrivers = getAllFromTable('drivers');
+  const allPools = getAllFromTable('pools', 'ORDER BY created_at DESC');
+  const allLost = getAllFromTable('lost_items', 'ORDER BY created_at DESC');
+  const notifications = getAllFromTable('notifications', 'ORDER BY timestamp DESC');
+
+  if (currentUser.role === 'admin') {
+    const adminUniv = getAdminUniversity(currentUser.id);
+    const univId = adminUniv?.id || currentUser.universityId || null;
+    const allUsers = getAllFromTable('users');
+    const scopedUsers = allUsers.filter((u) => u.role === 'admin' || (univId && u.universityId === univId));
+    const scopedDrivers = univId ? allDrivers.filter((d) => d.universityId === univId) : [];
+    const scopedPools = univId ? allPools.filter((p) => p.universityId === univId) : [];
+    const scopedLost = univId ? allLost.filter((l) => !l.universityId || l.universityId === univId) : [];
+
+    return res.json({
+      currentUser,
+      users: scopedUsers,
+      universities,
+      checkpoints: univId ? checkpoints.filter((c) => c.universityId === univId) : [],
+      pools: scopedPools,
+      drivers: scopedDrivers,
+      lostItems: scopedLost,
+      notifications,
+      allowedDomains,
+    });
+  }
+
+  // Student or Driver: scoped to their university
+  const univId = currentUser.universityId;
+  return res.json({
+    currentUser,
+    users: [],
+    universities,
+    checkpoints: univId ? checkpoints.filter((c) => c.universityId === univId) : checkpoints,
+    pools: univId ? allPools.filter((p) => p.universityId === univId) : allPools,
+    drivers: univId ? allDrivers.filter((d) => d.universityId === univId && d.verifiedByProctor) : [],
+    lostItems: univId ? allLost.filter((l) => !l.universityId || l.universityId === univId) : allLost,
+    notifications,
+    allowedDomains,
+  });
+});
+
+// ── Auth Routes ──────────────────────────────────────────────────
+app.post('/api/auth/register', (req, res) => {
+  const {
+    name,
+    email,
+    rollNo,
+    phone,
+    department,
+    year,
+    gender,
+    hostel,
+    emergencyContact,
+    password,
+    role,
+    universityId,
+    vehicleNumber,
+    vehicleColor,
+    vehicleType,
+    standbyZone,
+    licenseData,
+    licenseFileName,
+  } = req.body || {};
+
+  const targetRole = role === 'driver' ? 'driver' : 'student';
+
+  if (!name || !email || !phone || !password) {
+    return res.status(400).json({ success: false, error: 'Name, email, phone, and password are required.' });
+  }
+  if (!universityId) {
+    return res.status(400).json({ success: false, error: 'Please select your University / College.' });
+  }
+  const univ = getUniversityById(universityId);
+  if (!univ) {
+    return res.status(400).json({ success: false, error: 'Selected University / College was not found.' });
+  }
+  if (String(password).length < 6) {
+    return res.status(400).json({ success: false, error: 'Password must be at least 6 characters.' });
+  }
+
+  const normalizedEmail = String(email).trim().toLowerCase();
+  if (targetRole === 'student' && !isEmailAllowedForHost(normalizedEmail)) {
+    const allowed = getAllowedDomains().join(', ');
+    return res.status(403).json({
+      success: false,
+      error: `Only verified college emails (${allowed}) are allowed for Host / Pillion.`,
+    });
+  }
+
+  const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(normalizedEmail);
+  if (existing) {
+    return res.status(409).json({ success: false, error: 'An account with this email already exists.' });
+  }
+
+  const userId = `${targetRole}-${Date.now()}`;
+  let driverId;
+
+  if (targetRole === 'driver') {
+    if (!vehicleNumber || !standbyZone) {
+      return res.status(400).json({
+        success: false,
+        error: 'Vehicle number and standby stop point are required for driver registration.',
+      });
+    }
+    if (!licenseData) {
+      return res.status(400).json({
+        success: false,
+        error: 'Driving License upload is required for driver registration.',
+      });
+    }
+
+    driverId = `drv-${Date.now()}`;
+    const newDriver = {
+      id: driverId,
+      universityId: univ.id,
+      universityName: univ.name,
+      name: String(name).trim(),
+      phone: String(phone).trim(),
+      photo: `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(name)}`,
+      vehicleNumber: String(vehicleNumber).trim().toUpperCase(),
+      vehicleColor: vehicleColor || 'Green & White Eco',
+      vehicleType: vehicleType === 'auto' ? 'auto' : 'tomtom',
+      standbyZone: String(standbyZone).trim(),
+      currentStatus: 'OFFLINE',
+      verifiedByProctor: false,
+      licenseData: String(licenseData),
+      licenseFileName: String(licenseFileName || 'driving-license'),
+      rating: 5.0,
+      totalTrips: 0,
+      experienceYears: 1,
+      reviews: [],
+    };
+    db.prepare('INSERT INTO drivers (id, data_json) VALUES (?, ?)').run(driverId, JSON.stringify(newDriver));
+  }
+
+  const newUser = {
+    id: userId,
+    name: String(name).trim(),
+    email: normalizedEmail,
+    rollNo: targetRole === 'driver' ? String(vehicleNumber).toUpperCase() : String(rollNo || 'STUDENT').trim().toUpperCase(),
+    phone: String(phone).trim(),
+    department: targetRole === 'driver' ? 'Registered Campus Driver' : (department || 'General'),
+    year: targetRole === 'driver' ? 'Driver' : (year || '1st Year'),
+    gender: gender || 'Other',
+    hostel: targetRole === 'driver' ? String(standbyZone).trim() : (hostel || 'Campus Hostel'),
+    emergencyContact: emergencyContact || undefined,
+    avatar: `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(name)}`,
+    isVerifiedStudent: targetRole === 'student',
+    role: targetRole,
+    universityId: univ.id,
+    universityName: univ.name,
+    driverId,
+  };
+
+  db.prepare('INSERT INTO users (id, email, password_hash, data_json, created_at) VALUES (?, ?, ?, ?, ?)')
+    .run(newUser.id, normalizedEmail, hashPassword(String(password)), JSON.stringify(newUser), new Date().toISOString());
+
+  broadcast('all');
+
+  if (targetRole === 'driver') {
+    // Drivers CANNOT sign in until verified by the university's Admin
+    return res.status(201).json({
+      success: true,
+      pendingVerification: true,
+      message: `Registration submitted for ${univ.name}! Verification is pending — your Driving License must be approved by the ${univ.name} Admin before you can sign in.`,
+    });
+  }
+
+  const token = createSession(newUser.id);
+  res.status(201).json({ success: true, user: newUser, token });
+});
+
+app.post('/api/auth/login', (req, res) => {
+  const { email, password, expectedRole, universityId } = req.body || {};
+  if (!email || !password) {
+    return res.status(400).json({ success: false, error: 'Email and password are required.' });
+  }
+  const row = db.prepare('SELECT id, password_hash, data_json FROM users WHERE email = ?')
+    .get(String(email).trim().toLowerCase());
+  if (!row || !verifyPassword(String(password), row.password_hash)) {
+    return res.status(401).json({ success: false, error: 'Invalid email or password.' });
+  }
+  const user = JSON.parse(row.data_json);
+
+  if (expectedRole && user.role !== expectedRole) {
+    const roleLabel = expectedRole === 'admin' ? 'Admin' : expectedRole === 'driver' ? 'Driver' : 'Host / Pillion';
+    return res.status(403).json({
+      success: false,
+      error: `This account is not registered as ${roleLabel}. Please use the matching login option.`,
+    });
+  }
+
+  if (user.role !== 'admin') {
+    if (!universityId) {
+      return res.status(400).json({ success: false, error: 'Please choose your University / College.' });
+    }
+    if (user.universityId !== universityId) {
+      return res.status(403).json({
+        success: false,
+        error: `This account is registered under ${user.universityName || 'another university'}, not the selected university.`,
+      });
+    }
+  }
+
+  if (user.role === 'student' && !isEmailAllowedForHost(user.email)) {
+    const allowed = getAllowedDomains().join(', ');
+    return res.status(403).json({
+      success: false,
+      error: `Access restricted: only ${allowed} email addresses are permitted for Host / Pillion.`,
+    });
+  }
+
+  if (user.role === 'driver') {
+    const drv = user.driverId ? getDriverById(user.driverId) : null;
+    if (!drv || !drv.verifiedByProctor) {
+      return res.status(403).json({
+        success: false,
+        pendingVerification: true,
+        error: `Verification Pending: Your Driving License has not been verified yet by the ${user.universityName || 'university'} Admin.`,
+      });
+    }
+  }
+
+  const token = createSession(user.id);
+  res.json({ success: true, user, token });
+});
+
+app.post('/api/auth/logout', (req, res) => {
+  const auth = req.headers.authorization || '';
+  const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+  if (token) {
+    db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
+  }
+  res.json({ success: true });
+});
+
+app.get('/api/auth/me', (req, res) => {
+  const user = getAuthUser(req);
+  if (!user) return res.status(401).json({ error: 'Not authenticated' });
+  res.json({ user });
+});
+
+app.put('/api/auth/profile', (req, res) => {
+  const user = requireAuth(req, res);
+  if (!user) return;
+  const updated = { ...user, ...(req.body || {}), id: user.id, role: user.role, universityId: user.universityId, universityName: user.universityName };
+  db.prepare('UPDATE users SET data_json = ? WHERE id = ?').run(JSON.stringify(updated), user.id);
+  broadcast('users');
+  res.json({ success: true, user: updated });
+});
+
+// ── Admin University & Stop Points Routes ────────────────────────
+app.post('/api/admin/university', (req, res) => {
+  const actor = requireAuth(req, res);
+  if (!actor) return;
+  if (actor.role !== 'admin') return res.status(403).json({ success: false, error: 'Admin access required.' });
+
+  const existingForAdmin = getAdminUniversity(actor.id);
+  if (existingForAdmin) {
+    return res.status(400).json({
+      success: false,
+      error: `You already manage "${existingForAdmin.name}". One admin can only manage one university/college.`,
+    });
+  }
+
+  const name = String(req.body?.name || '').trim();
+  if (!name || name.length < 3) {
+    return res.status(400).json({ success: false, error: 'Please enter a valid university/college name.' });
+  }
+
+  const nameLower = name.toLowerCase();
+  const duplicate = db.prepare('SELECT id, name FROM universities WHERE name_lower = ?').get(nameLower);
+  if (duplicate) {
+    return res.status(409).json({
+      success: false,
+      error: `"${duplicate.name}" is already registered by another admin. Duplicate universities are not allowed.`,
+    });
+  }
+
+  const univId = `univ-${Date.now()}`;
+  const createdAt = new Date().toISOString();
+  db.prepare('INSERT INTO universities (id, name, name_lower, admin_id, created_at) VALUES (?, ?, ?, ?, ?)')
+    .run(univId, name, nameLower, actor.id, createdAt);
+
+  const updatedAdmin = { ...actor, universityId: univId, universityName: name };
+  db.prepare('UPDATE users SET data_json = ? WHERE id = ?').run(JSON.stringify(updatedAdmin), actor.id);
+
+  broadcast('all');
+  res.status(201).json({ success: true, university: { id: univId, name, adminId: actor.id, createdAt } });
+});
+
+app.post('/api/admin/checkpoints', (req, res) => {
+  const actor = requireAuth(req, res);
+  if (!actor) return;
+  if (actor.role !== 'admin') return res.status(403).json({ success: false, error: 'Admin access required.' });
+
+  const adminUniv = getAdminUniversity(actor.id);
+  if (!adminUniv) {
+    return res.status(400).json({ success: false, error: 'Please register your university/college first.' });
+  }
+
+  const name = String(req.body?.name || '').trim();
+  const category = String(req.body?.category || 'Campus Gate').trim();
+  const description = String(req.body?.description || '').trim();
+  if (!name) return res.status(400).json({ success: false, error: 'Stop point name is required.' });
+
+  const cpId = `cp-${Date.now()}`;
+  db.prepare('INSERT INTO checkpoints (id, university_id, name, category, description) VALUES (?, ?, ?, ?, ?)')
+    .run(cpId, adminUniv.id, name, category, description);
+
+  broadcast('all');
+  res.status(201).json({
+    success: true,
+    checkpoint: { id: cpId, universityId: adminUniv.id, name, category, description },
+  });
+});
+
+app.delete('/api/admin/checkpoints/:id', (req, res) => {
+  const actor = requireAuth(req, res);
+  if (!actor) return;
+  if (actor.role !== 'admin') return res.status(403).json({ success: false, error: 'Admin access required.' });
+
+  const adminUniv = getAdminUniversity(actor.id);
+  if (!adminUniv) return res.status(400).json({ success: false, error: 'No university assigned.' });
+
+  const cp = db.prepare('SELECT university_id FROM checkpoints WHERE id = ?').get(req.params.id);
+  if (!cp) return res.status(404).json({ success: false, error: 'Stop point not found.' });
+  if (cp.university_id !== adminUniv.id) {
+    return res.status(403).json({ success: false, error: 'You can only delete stop points for your own university.' });
+  }
+
+  db.prepare('DELETE FROM checkpoints WHERE id = ?').run(req.params.id);
+  broadcast('all');
+  res.json({ success: true });
+});
+
+// ── Admin Accounts & Domains ─────────────────────────────────────
+app.get('/api/admin/admins', (req, res) => {
+  const actor = requireAuth(req, res);
+  if (!actor) return;
+  if (actor.role !== 'admin') return res.status(403).json({ error: 'Admin access required.' });
+  const admins = getAllFromTable('users').filter((u) => u.role === 'admin');
+  res.json({ admins });
+});
+
+app.post('/api/admin/admins', (req, res) => {
+  const actor = requireAuth(req, res);
+  if (!actor) return;
+  if (actor.role !== 'admin') return res.status(403).json({ success: false, error: 'Admin access required.' });
+
+  const { name, email, password, phone } = req.body || {};
+  if (!name || !email || !password) {
+    return res.status(400).json({ success: false, error: 'Name, email, and password are required.' });
+  }
+  if (String(password).length < 6) {
+    return res.status(400).json({ success: false, error: 'Password must be at least 6 characters.' });
+  }
+  const normalizedEmail = String(email).trim().toLowerCase();
+  const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(normalizedEmail);
+  if (existing) {
+    return res.status(409).json({ success: false, error: 'An account with this email already exists.' });
+  }
+
+  const newAdmin = {
+    id: `admin-${Date.now()}`,
+    name: String(name).trim(),
+    email: normalizedEmail,
+    rollNo: `ADMIN-${Math.floor(10 + Math.random() * 89)}`,
+    phone: phone ? String(phone).trim() : '+91 00000 00000',
+    department: 'Platform Administration',
+    year: 'Admin',
+    gender: 'Other',
+    hostel: 'Admin Control Center',
+    avatar: `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(name)}`,
+    isVerifiedStudent: true,
+    role: 'admin',
+  };
+
+  db.prepare('INSERT INTO users (id, email, password_hash, data_json, created_at) VALUES (?, ?, ?, ?, ?)')
+    .run(newAdmin.id, normalizedEmail, hashPassword(String(password)), JSON.stringify(newAdmin), new Date().toISOString());
+
+  broadcast('users');
+  res.status(201).json({ success: true, admin: newAdmin });
+});
+
+app.patch('/api/admin/users/:id/verify', (req, res) => {
+  const actor = requireAuth(req, res);
+  if (!actor) return;
+  if (actor.role !== 'admin') return res.status(403).json({ error: 'Admin access required.' });
+
+  const adminUniv = getAdminUniversity(actor.id);
+  const target = getUserById(req.params.id);
+  if (!target) return res.status(404).json({ error: 'User not found' });
+  if (!adminUniv || target.universityId !== adminUniv.id) {
+    return res.status(403).json({ error: 'You can only manage users of your own university.' });
+  }
+
+  const updated = { ...target, isVerifiedStudent: !target.isVerifiedStudent };
+  db.prepare('UPDATE users SET data_json = ? WHERE id = ?').run(JSON.stringify(updated), target.id);
+  broadcast('users');
+  res.json({ success: true, user: updated });
+});
+
+app.delete('/api/admin/users/:id', (req, res) => {
+  const actor = requireAuth(req, res);
+  if (!actor) return;
+  if (actor.role !== 'admin') return res.status(403).json({ error: 'Admin access required.' });
+
+  const adminUniv = getAdminUniversity(actor.id);
+  const target = getUserById(req.params.id);
+  if (!target) return res.status(404).json({ error: 'User not found' });
+  if (target.role === 'admin') return res.status(400).json({ error: 'Cannot delete admin accounts here.' });
+  if (!adminUniv || target.universityId !== adminUniv.id) {
+    return res.status(403).json({ error: 'Only the admin of this university can delete its host/driver.' });
+  }
+
+  if (target.driverId) {
+    db.prepare('DELETE FROM drivers WHERE id = ?').run(target.driverId);
+  }
+  db.prepare('DELETE FROM sessions WHERE user_id = ?').run(target.id);
+  db.prepare('DELETE FROM users WHERE id = ?').run(target.id);
+  broadcast('all');
+  res.json({ success: true });
+});
+
+app.delete('/api/admin/drivers/:id', (req, res) => {
+  const actor = requireAuth(req, res);
+  if (!actor) return;
+  if (actor.role !== 'admin') return res.status(403).json({ error: 'Admin access required.' });
+
+  const adminUniv = getAdminUniversity(actor.id);
+  const drv = getDriverById(req.params.id);
+  if (!drv) return res.status(404).json({ error: 'Driver not found' });
+  if (!adminUniv || drv.universityId !== adminUniv.id) {
+    return res.status(403).json({ error: 'Only the admin of this university can delete its drivers.' });
+  }
+
+  // Also delete linked user account & sessions
+  const allUsers = getAllFromTable('users');
+  const linkedUser = allUsers.find((u) => u.driverId === drv.id);
+  if (linkedUser) {
+    db.prepare('DELETE FROM sessions WHERE user_id = ?').run(linkedUser.id);
+    db.prepare('DELETE FROM users WHERE id = ?').run(linkedUser.id);
+  }
+  db.prepare('DELETE FROM drivers WHERE id = ?').run(drv.id);
+  broadcast('all');
+  res.json({ success: true });
+});
+
+app.post('/api/admin/domains', (req, res) => {
+  const actor = requireAuth(req, res);
+  if (!actor) return;
+  if (actor.role !== 'admin') return res.status(403).json({ success: false, error: 'Admin access required.' });
+
+  let { domain } = req.body || {};
+  domain = String(domain || '').trim().toLowerCase();
+  if (!domain) return res.status(400).json({ success: false, error: 'Domain is required (e.g. @tezu.ac.in).' });
+  if (!domain.startsWith('@')) domain = '@' + domain;
+  if (!/^@[a-z0-9.-]+\.[a-z]{2,}$/.test(domain)) {
+    return res.status(400).json({ success: false, error: 'Invalid domain format. Example: @tezu.ac.in' });
+  }
+
+  db.prepare('INSERT OR IGNORE INTO allowed_domains (domain, added_by, created_at) VALUES (?, ?, ?)')
+    .run(domain, actor.email, new Date().toISOString());
+  broadcast('all');
+  res.status(201).json({ success: true, allowedDomains: getAllowedDomains() });
+});
+
+app.delete('/api/admin/domains/:domain', (req, res) => {
+  const actor = requireAuth(req, res);
+  if (!actor) return;
+  if (actor.role !== 'admin') return res.status(403).json({ success: false, error: 'Admin access required.' });
+
+  const current = getAllowedDomains();
+  if (current.length <= 1) {
+    return res.status(400).json({ success: false, error: 'At least one allowed email domain must remain active.' });
+  }
+
+  const target = decodeURIComponent(req.params.domain).toLowerCase();
+  db.prepare('DELETE FROM allowed_domains WHERE domain = ?').run(target);
+  broadcast('all');
+  res.json({ success: true, allowedDomains: getAllowedDomains() });
+});
+
+// ── Ride Pools Routes ────────────────────────────────────────────
+app.post('/api/pools', (req, res) => {
+  const currentUser = requireAuth(req, res);
+  if (!currentUser) return;
+  const poolData = req.body || {};
+  if (!poolData.origin || !poolData.destination || !poolData.departureDate || !poolData.departureTime) {
+    return res.status(400).json({ error: 'Origin, destination, date, and time are required.' });
+  }
+
+  const totalCapacity = Number(poolData.totalCapacity) || 7;
+  const totalEstimatedFare = Number(poolData.totalEstimatedFare) || 140;
+  const vehicleNames = {
+    tomtom: 'TomTom E-Rickshaw (7-Seater)',
+    auto: 'Auto-Rickshaw (3-4 Seater)',
+    cab: 'Campus Shared Cab (4-Seater)',
+  };
+
+  const newPool = {
+    id: `pool-${Date.now()}`,
+    universityId: currentUser.universityId,
+    universityName: currentUser.universityName,
+    hostId: currentUser.id,
+    hostName: currentUser.name,
+    hostGender: currentUser.gender,
+    hostPhone: currentUser.phone,
+    hostRollNo: currentUser.rollNo,
+    hostDepartment: `${currentUser.department}, ${currentUser.year}`,
+    hostAvatar: currentUser.avatar,
+    vehicleType: poolData.vehicleType || 'tomtom',
+    vehicleTypeName: vehicleNames[poolData.vehicleType || 'tomtom'] || vehicleNames.tomtom,
+    origin: poolData.origin,
+    destination: poolData.destination,
+    intermediateStoppages: Array.isArray(poolData.intermediateStoppages) ? poolData.intermediateStoppages : [],
+    departureDate: poolData.departureDate,
+    departureTime: poolData.departureTime,
+    poolCategory: poolData.poolCategory || 'Campus Regular',
+    totalCapacity,
+    currentConfirmed: 1,
+    seatsAvailable: totalCapacity - 1,
+    totalEstimatedFare,
+    estimatedFarePerSeat: Math.round(totalEstimatedFare / totalCapacity),
+    isWomenOnly: Boolean(poolData.isWomenOnly),
+    luggageFriendly: Boolean(poolData.luggageFriendly),
+    notes: poolData.notes || '',
+    driverPhone: poolData.driverPhone ? String(poolData.driverPhone).trim() : '',
+    driverName: poolData.driverName ? String(poolData.driverName).trim() : '',
+    driverVehicleNumber: poolData.driverVehicleNumber ? String(poolData.driverVehicleNumber).trim() : '',
+    interestedDrivers: [],
+    status: 'LOOKING',
+    confirmedRiders: [
+      {
+        userId: currentUser.id,
+        name: `${currentUser.name} (Host)`,
+        gender: currentUser.gender,
+        phone: currentUser.phone,
+        rollNo: currentUser.rollNo,
+        dropPoint: poolData.destination,
+        fareShare: Math.round(totalEstimatedFare / totalCapacity),
+        joinedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        isHost: true,
+      },
+    ],
+    joinRequests: [],
+    chatMessages: [
+      {
+        id: `msg-${Date.now()}`,
+        senderId: 'system',
+        senderName: 'UniRide System',
+        text: `${currentUser.name} created this pool (${poolData.origin} → ${poolData.destination}).`,
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        isSystem: true,
+      },
+    ],
+    createdAt: new Date().toISOString(),
+  };
+
+  savePool(newPool);
+  broadcast('pools');
+  res.status(201).json({ success: true, pool: newPool });
+});
+
+app.post('/api/pools/:id/join', (req, res) => {
+  const currentUser = requireAuth(req, res);
+  if (!currentUser) return;
+  const pool = getPoolById(req.params.id);
+  if (!pool) return res.json({ success: false, message: 'Ride pool not found.' });
+
+  const { requestedSeats = 1, dropPoint, message } = req.body || {};
+  const seats = Number(requestedSeats) || 1;
+
+  if (pool.isWomenOnly && currentUser.gender !== 'Female') {
+    return res.json({ success: false, message: 'This is a Women-Only safe pool restricted to female students.' });
+  }
+  if (pool.hostId === currentUser.id) {
+    return res.json({ success: false, message: 'You are the host of this ride pool.' });
+  }
+  if (pool.confirmedRiders.some((r) => r.userId === currentUser.id)) {
+    return res.json({ success: false, message: 'You are already confirmed in this pool.' });
+  }
+  if (pool.joinRequests.some((r) => r.userId === currentUser.id && r.status === 'PENDING')) {
+    return res.json({ success: false, message: 'You already have a pending request for this pool.' });
+  }
+  if (pool.seatsAvailable < seats) {
+    return res.json({ success: false, message: `Only ${pool.seatsAvailable} seat(s) left in this pool.` });
+  }
+
+  const newReq = {
+    id: `req-${Date.now()}`,
+    userId: currentUser.id,
+    name: currentUser.name,
+    gender: currentUser.gender,
+    phone: currentUser.phone,
+    rollNo: currentUser.rollNo,
+    dropPoint: dropPoint || pool.destination,
+    requestedSeats: seats,
+    message: message || '',
+    status: 'PENDING',
+    createdAt: 'Just now',
+  };
+
+  pool.joinRequests.push(newReq);
+  savePool(pool);
+
+  addNotification({
+    id: `notif-${Date.now()}`,
+    userId: pool.hostId,
+    title: 'New Seat Request!',
+    message: `${currentUser.name} (${currentUser.rollNo}) requested ${seats} seat(s) for ${pool.destination}.`,
+    type: 'REQUEST',
+    rideId: pool.id,
+    read: false,
+    timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+  });
+
+  broadcast('pools');
+  res.json({ success: true, message: 'Join request sent to host! You will be notified once accepted.', pool });
+});
+
+app.post('/api/pools/:id/requests/:reqId/respond', (req, res) => {
+  const currentUser = requireAuth(req, res);
+  if (!currentUser) return;
+  const pool = getPoolById(req.params.id);
+  if (!pool) return res.status(404).json({ error: 'Pool not found' });
+
+  const { decision } = req.body || {};
+  const targetReq = pool.joinRequests.find((r) => r.id === req.params.reqId);
+  if (!targetReq) return res.status(404).json({ error: 'Request not found' });
+
+  pool.joinRequests = pool.joinRequests.map((r) =>
+    r.id === req.params.reqId ? { ...r, status: decision === 'ACCEPT' ? 'ACCEPTED' : 'REJECTED' } : r
+  );
+
+  if (decision === 'ACCEPT') {
+    const newConfirmedCount = pool.currentConfirmed + targetReq.requestedSeats;
+    const newSeatsAvail = Math.max(0, pool.totalCapacity - newConfirmedCount);
+    const updatedFarePerPerson = Math.round(pool.totalEstimatedFare / newConfirmedCount);
+
+    const newRider = {
+      userId: targetReq.userId,
+      name: targetReq.name,
+      gender: targetReq.gender,
+      phone: targetReq.phone,
+      rollNo: targetReq.rollNo,
+      dropPoint: targetReq.dropPoint,
+      fareShare: updatedFarePerPerson,
+      joinedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    };
+
+    pool.confirmedRiders = [...pool.confirmedRiders, newRider].map((r) => ({
+      ...r,
+      fareShare: updatedFarePerPerson,
+    }));
+    pool.currentConfirmed = newConfirmedCount;
+    pool.seatsAvailable = newSeatsAvail;
+    pool.status = newSeatsAvail <= 0 ? 'FULL' : pool.status;
+
+    pool.chatMessages.push({
+      id: `msg-${Date.now()}`,
+      senderId: 'system',
+      senderName: 'UniRide System',
+      text: `${targetReq.name} joined the pool (Drop: ${targetReq.dropPoint}). Fare split is now ₹${updatedFarePerPerson}/person.`,
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      isSystem: true,
+    });
+
+    addNotification({
+      id: `notif-${Date.now()}`,
+      userId: targetReq.userId,
+      title: 'Seat Request Accepted!',
+      message: `Your request for ${pool.origin} → ${pool.destination} was accepted by ${pool.hostName}.`,
+      type: 'ACCEPTED',
+      rideId: pool.id,
+      read: false,
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    });
+  } else {
+    addNotification({
+      id: `notif-${Date.now()}`,
+      userId: targetReq.userId,
+      title: 'Seat Request Declined',
+      message: `${pool.hostName} declined your request for the ${pool.departureTime} ${pool.destination} pool.`,
+      type: 'REJECTED',
+      rideId: pool.id,
+      read: false,
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    });
+  }
+
+  savePool(pool);
+  broadcast('pools');
+  res.json({ success: true, pool });
+});
+
+app.patch('/api/pools/:id/status', (req, res) => {
+  const currentUser = requireAuth(req, res);
+  if (!currentUser) return;
+  const pool = getPoolById(req.params.id);
+  if (!pool) return res.status(404).json({ error: 'Pool not found' });
+  const { status } = req.body || {};
+  pool.status = status;
+  pool.chatMessages.push({
+    id: `msg-${Date.now()}`,
+    senderId: 'system',
+    senderName: 'UniRide System',
+    text: `Ride status updated to ${status}.`,
+    timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    isSystem: true,
+  });
+  savePool(pool);
+  broadcast('pools');
+  res.json({ success: true, pool });
+});
+
+app.post('/api/pools/:id/chat', (req, res) => {
+  const currentUser = requireAuth(req, res);
+  if (!currentUser) return;
+  const pool = getPoolById(req.params.id);
+  if (!pool) return res.status(404).json({ error: 'Pool not found' });
+  const { text } = req.body || {};
+  if (!text || !String(text).trim()) return res.status(400).json({ error: 'Message text required' });
+
+  pool.chatMessages.push({
+    id: `msg-${Date.now()}`,
+    senderId: currentUser.id,
+    senderName: currentUser.name,
+    senderGender: currentUser.gender,
+    text: String(text).trim(),
+    timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+  });
+
+  savePool(pool);
+  broadcast('pools');
+  res.json({ success: true, pool });
+});
+
+app.delete('/api/pools/:id', (req, res) => {
+  const currentUser = requireAuth(req, res);
+  if (!currentUser) return;
+  const pool = getPoolById(req.params.id);
+  if (pool && currentUser.role === 'admin') {
+    const adminUniv = getAdminUniversity(currentUser.id);
+    if (!adminUniv || pool.universityId !== adminUniv.id) {
+      return res.status(403).json({ error: 'You can only moderate pools of your own university.' });
+    }
+  }
+  db.prepare('DELETE FROM pools WHERE id = ?').run(req.params.id);
+  broadcast('pools');
+  res.json({ success: true });
+});
+
+
+app.post("/api/pools/:id/interested", (req, res) => {
+  const currentUser = requireAuth(req, res);
+  if (!currentUser) return;
+  if (currentUser.role !== "driver") {
+    return res.status(403).json({ success: false, error: "Only verified drivers can express interest." });
+  }
+  const pool = getPoolById(req.params.id);
+  if (!pool) return res.status(404).json({ success: false, error: "Ride pool not found." });
+
+  const drv = currentUser.driverId ? getDriverById(currentUser.driverId) : null;
+  if (!drv) return res.status(404).json({ success: false, error: "Driver profile not found." });
+
+  const { offeredFare, note } = req.body || {};
+  const list = Array.isArray(pool.interestedDrivers) ? pool.interestedDrivers : [];
+  if (list.some((d) => d.driverId === drv.id)) {
+    return res.json({ success: false, error: "You have already sent an interest offer for this pool." });
+  }
+
+  const offer = {
+    driverId: drv.id,
+    driverName: drv.name,
+    driverPhone: drv.phone,
+    vehicleNumber: drv.vehicleNumber,
+    standbyZone: drv.standbyZone,
+    offeredFare: offeredFare ? Number(offeredFare) : undefined,
+    note: note ? String(note).trim() : undefined,
+    timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+  };
+
+  pool.interestedDrivers = [offer, ...list];
+  savePool(pool);
+
+  addNotification({
+    id: `notif-${Date.now()}`,
+    userId: pool.hostId,
+    title: "Interested Driver!",
+    message: `${drv.name} (${drv.vehicleNumber}) is interested in your ${pool.destination} pool${offer.offeredFare ? ` for ₹${offer.offeredFare}` : ""}. Check pool details to call & assign.`,
+    type: "SYSTEM",
+    rideId: pool.id,
+    read: false,
+    timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+  });
+
+  broadcast("pools");
+  res.json({ success: true, pool });
+});
+
+app.post("/api/pools/:id/assign-driver", (req, res) => {
+  const currentUser = requireAuth(req, res);
+  if (!currentUser) return;
+  const pool = getPoolById(req.params.id);
+  if (!pool) return res.status(404).json({ error: "Pool not found" });
+  if (pool.hostId !== currentUser.id && currentUser.role !== "admin") {
+    return res.status(403).json({ error: "Only the pool host can change the driver." });
+  }
+
+  const { driverName, driverPhone, driverVehicleNumber, newTotalFare } = req.body || {};
+  pool.driverName = driverName || "";
+  pool.driverPhone = driverPhone || "";
+  pool.driverVehicleNumber = driverVehicleNumber || "";
+
+  if (newTotalFare && Number(newTotalFare) > 0) {
+    pool.totalEstimatedFare = Number(newTotalFare);
+    pool.estimatedFarePerSeat = Math.round(pool.totalEstimatedFare / (pool.totalCapacity || 1));
+    const perPerson = Math.round(pool.totalEstimatedFare / (pool.currentConfirmed || 1));
+    pool.confirmedRiders = pool.confirmedRiders.map((r) => ({ ...r, fareShare: perPerson }));
+  }
+
+  pool.chatMessages.push({
+    id: `msg-${Date.now()}`,
+    senderId: "system",
+    senderName: "UniRide System",
+    text: `Host updated the pool driver to ${driverName || "Assigned Driver"} (${driverPhone || "N/A"})${newTotalFare ? ` at ₹${newTotalFare} total fare` : ""}.`,
+    timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+    isSystem: true,
+  });
+
+  savePool(pool);
+  broadcast("pools");
+  res.json({ success: true, pool });
+});
+
+// ── Drivers Routes ───────────────────────────────────────────────
+app.patch('/api/drivers/:id/status', (req, res) => {
+  const currentUser = requireAuth(req, res);
+  if (!currentUser) return;
+  const drv = getDriverById(req.params.id);
+  if (!drv) return res.status(404).json({ error: 'Driver not found' });
+  drv.currentStatus = req.body.status;
+  if (req.body.standbyZone) drv.standbyZone = req.body.standbyZone;
+  db.prepare('UPDATE drivers SET data_json = ? WHERE id = ?').run(JSON.stringify(drv), drv.id);
+  broadcast('drivers');
+  res.json({ success: true, driver: drv });
+});
+
+app.patch('/api/drivers/:id/verify', (req, res) => {
+  const currentUser = requireAuth(req, res);
+  if (!currentUser) return;
+  if (currentUser.role !== 'admin') return res.status(403).json({ error: 'Admin access required.' });
+
+  const adminUniv = getAdminUniversity(currentUser.id);
+  const drv = getDriverById(req.params.id);
+  if (!drv) return res.status(404).json({ error: 'Driver not found' });
+  if (!adminUniv || drv.universityId !== adminUniv.id) {
+    return res.status(403).json({ error: 'Only the admin of this university can verify its drivers.' });
+  }
+
+  drv.verifiedByProctor = !drv.verifiedByProctor;
+  if (drv.verifiedByProctor && drv.currentStatus === 'OFFLINE') {
+    drv.currentStatus = 'AVAILABLE';
+  }
+  db.prepare('UPDATE drivers SET data_json = ? WHERE id = ?').run(JSON.stringify(drv), drv.id);
+  broadcast('all');
+  res.json({ success: true, driver: drv });
+});
+
+app.post('/api/drivers/:id/reviews', (req, res) => {
+  const currentUser = requireAuth(req, res);
+  if (!currentUser) return;
+  const drv = getDriverById(req.params.id);
+  if (!drv) return res.status(404).json({ error: 'Driver not found' });
+  const { rating, comment } = req.body || {};
+  const newReview = {
+    id: `rev-${Date.now()}`,
+    studentName: currentUser.name,
+    studentRollNo: currentUser.rollNo,
+    rating: Number(rating) || 5,
+    comment: String(comment || ''),
+    date: new Date().toISOString().split('T')[0],
+  };
+  drv.reviews = [newReview, ...drv.reviews];
+  const avg = drv.reviews.reduce((sum, r) => sum + r.rating, 0) / drv.reviews.length;
+  drv.rating = Number(avg.toFixed(1));
+  db.prepare('UPDATE drivers SET data_json = ? WHERE id = ?').run(JSON.stringify(drv), drv.id);
+  broadcast('drivers');
+  res.json({ success: true, driver: drv });
+});
+
+// ── Lost & Found Routes ──────────────────────────────────────────
+app.post('/api/lost-found', (req, res) => {
+  const currentUser = requireAuth(req, res);
+  if (!currentUser) return;
+  const itemData = req.body || {};
+  const newItem = {
+    ...itemData,
+    id: `lost-${Date.now()}`,
+    universityId: currentUser.universityId,
+    reporterId: currentUser.id,
+    contactName: currentUser.name,
+    status: 'OPEN',
+    createdAt: 'Just now',
+  };
+  db.prepare('INSERT INTO lost_items (id, data_json, created_at) VALUES (?, ?, ?)')
+    .run(newItem.id, JSON.stringify(newItem), new Date().toISOString());
+  broadcast('lostfound');
+  res.status(201).json({ success: true, item: newItem });
+});
+
+app.patch('/api/lost-found/:id/toggle', (req, res) => {
+  const currentUser = requireAuth(req, res);
+  if (!currentUser) return;
+  const row = db.prepare('SELECT data_json FROM lost_items WHERE id = ?').get(req.params.id);
+  if (!row) return res.status(404).json({ error: 'Item not found' });
+  const item = JSON.parse(row.data_json);
+  item.status = item.status === 'OPEN' ? 'RESOLVED' : 'OPEN';
+  db.prepare('UPDATE lost_items SET data_json = ? WHERE id = ?').run(JSON.stringify(item), item.id);
+  broadcast('lostfound');
+  res.json({ success: true, item });
+});
+
+// ── Notifications Routes ─────────────────────────────────────────
+app.patch('/api/notifications/:id/read', (req, res) => {
+  const currentUser = requireAuth(req, res);
+  if (!currentUser) return;
+  const row = db.prepare('SELECT data_json FROM notifications WHERE id = ?').get(req.params.id);
+  if (!row) return res.status(404).json({ error: 'Not found' });
+  const n = JSON.parse(row.data_json);
+  n.read = true;
+  db.prepare('UPDATE notifications SET data_json = ? WHERE id = ?').run(JSON.stringify(n), n.id);
+  broadcast('notifications');
+  res.json({ success: true });
+});
+
+app.post('/api/notifications/read-all', (req, res) => {
+  const currentUser = requireAuth(req, res);
+  if (!currentUser) return;
+  const rows = db.prepare('SELECT id, data_json FROM notifications WHERE user_id = ?').all(currentUser.id);
+  const upd = db.prepare('UPDATE notifications SET data_json = ? WHERE id = ?');
+  for (const r of rows) {
+    const n = JSON.parse(r.data_json);
+    n.read = true;
+    upd.run(JSON.stringify(n), r.id);
+  }
+  broadcast('notifications');
+  res.json({ success: true });
+});
+
+app.delete('/api/notifications/:id', (req, res) => {
+  const currentUser = requireAuth(req, res);
+  if (!currentUser) return;
+  db.prepare('DELETE FROM notifications WHERE id = ?').run(req.params.id);
+  broadcast('notifications');
+  res.json({ success: true });
+});
+
+// ── Serve Built Frontend in Production ───────────────────────────
+if (fs.existsSync(DIST_DIR)) {
+  app.use(express.static(DIST_DIR));
+  app.get('/{*splat}', (req, res, next) => {
+    if (req.path.startsWith('/api')) return next();
+    res.sendFile(path.join(DIST_DIR, 'index.html'));
+  });
+}
+
+app.listen(PORT, '0.0.0.0', () => {
+  console.log(`🚀 UniRide Full-Stack Server running at http://localhost:${PORT}`);
+});
