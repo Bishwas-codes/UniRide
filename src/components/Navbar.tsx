@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
+import { InstallAppBanner } from './InstallAppBanner';
 import {
   Car,
   Users,
@@ -67,6 +68,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             </span>
           </div>
           <div className="flex items-center gap-3 text-[11px]">
+            {!isAdmin && <InstallAppBanner compact />}
             <span className="flex items-center gap-1.5 text-emerald-100">
               <span
                 className={`w-2 h-2 rounded-full ${

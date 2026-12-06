@@ -19,6 +19,7 @@ import {
   Clock,
   FileText
 } from 'lucide-react';
+import { InstallAppBanner } from '../components/InstallAppBanner';
 
 interface LoginViewProps {
   onGoToAdmin: () => void;
@@ -157,6 +158,9 @@ export const LoginView: React.FC<LoginViewProps> = ({ onGoToAdmin }) => {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-emerald-950 to-slate-900 flex flex-col items-center justify-center p-4">
+      <div className="w-full max-w-md mb-3">
+        <InstallAppBanner />
+      </div>
       <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden border border-slate-200/80">
         {/* App Header */}
         <div className="bg-gradient-to-r from-emerald-600 to-teal-600 px-6 py-5 text-white text-center">

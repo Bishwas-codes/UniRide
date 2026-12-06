@@ -4,11 +4,11 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "concurrently -n API,WEB -c cyan,green \"node server/index.js\" \"vite\"",
+    "dev": "concurrently -n API,WEB -c cyan,green \"PORT=3001 node server/index.js\" \"vite\"",
     "dev:web": "vite",
     "server": "node server/index.js",
     "build": "tsc && vite build",
-    "start": "PORT=3000 node server/index.js",
+    "start": "node server/index.js",
     "preview": "vite preview"
   },
   "dependencies": {
