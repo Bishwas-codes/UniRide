@@ -135,6 +135,65 @@ function normalizePhoneKey(phone) {
   return digits.length > 10 ? digits.slice(-10) : digits;
 }
 
+
+async function sendSmsOtp(rawPhone, code, purpose) {
+  const digits = String(rawPhone || "").replace(/\D/g, "");
+  const phone10 = digits.length > 10 ? digits.slice(-10) : digits;
+  const e164 = String(rawPhone || "").trim().startsWith("+")
+    ? "+" + digits
+    : "+91" + phone10;
+
+  const msgBody = `Your UniRide ${purpose === "reset" ? "password reset" : "login"} OTP is ${code}. Valid for 5 minutes.`;
+
+  // Option 1: Twilio
+  const twSid = process.env.TWILIO_ACCOUNT_SID;
+  const twToken = process.env.TWILIO_AUTH_TOKEN;
+  const twFrom = process.env.TWILIO_PHONE_NUMBER;
+  if (twSid && twToken && twFrom) {
+    const auth = Buffer.from(`${twSid}:${twToken}`).toString("base64");
+    const body = new URLSearchParams({ To: e164, From: twFrom, Body: msgBody });
+    const resp = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${twSid}/Messages.json`, {
+      method: "POST",
+      headers: {
+        Authorization: `Basic ${auth}`,
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: body.toString(),
+    });
+    if (!resp.ok) {
+      const errText = await resp.text();
+      throw new Error(`Twilio SMS failed: ${errText}`);
+    }
+    return { provider: "twilio" };
+  }
+
+  // Option 2: Fast2SMS (India)
+  const f2sKey = process.env.FAST2SMS_API_KEY;
+  if (f2sKey) {
+    const resp = await fetch("https://www.fast2sms.com/dev/bulkV2", {
+      method: "POST",
+      headers: {
+        authorization: f2sKey,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        route: "q",
+        message: msgBody,
+        language: "english",
+        flash: 0,
+        numbers: phone10,
+      }),
+    });
+    const data = await resp.json();
+    if (!resp.ok || data.return === false) {
+      throw new Error(`Fast2SMS failed: ${data.message || resp.status}`);
+    }
+    return { provider: "fast2sms" };
+  }
+
+  return { provider: null };
+}
+
 function findUserByPhone(phone, expectedRole, universityId) {
   const key = normalizePhoneKey(phone);
   if (!key || key.length < 7) return null;
@@ -405,7 +464,7 @@ app.post('/api/auth/login', (req, res) => {
 });
 
 
-app.post("/api/auth/request-otp", (req, res) => {
+app.post("/api/auth/request-otp", async (req, res) => {
   const { phone, expectedRole, universityId, purpose = "login" } = req.body || {};
   const role = expectedRole === "driver" ? "driver" : "student";
   if (!phone) return res.status(400).json({ success: false, error: "Phone number is required." });
@@ -435,13 +494,28 @@ app.post("/api/auth/request-otp", (req, res) => {
   const expiresAt = Date.now() + 5 * 60 * 1000;
   const otpId = `otp-${Date.now()}-${crypto.randomInt(100, 999)}`;
 
+  try {
+    const smsRes = await sendSmsOtp(user.phone, code, purpose);
+    if (!smsRes.provider) {
+      return res.status(503).json({
+        success: false,
+        error: "SMS gateway is not configured on the server. Add TWILIO_ACCOUNT_SID/TWILIO_AUTH_TOKEN/TWILIO_PHONE_NUMBER or FAST2SMS_API_KEY in Render Environment Variables.",
+      });
+    }
+  } catch (err) {
+    console.error("SMS OTP send error:", err);
+    return res.status(502).json({
+      success: false,
+      error: "Failed to send OTP SMS to your registered phone number. Please check SMS provider settings.",
+    });
+  }
+
   db.prepare("INSERT INTO otp_codes (id, phone_key, user_id, purpose, code, expires_at, used) VALUES (?, ?, ?, ?, ?, ?, 0)")
     .run(otpId, phoneKey, user.id, purpose, code, expiresAt);
 
   res.json({
     success: true,
-    demoOtp: code,
-    message: `OTP generated for ${user.phone}. Valid for 5 minutes.`,
+    message: `OTP sent via SMS to your registered phone number.`,
   });
 });
 

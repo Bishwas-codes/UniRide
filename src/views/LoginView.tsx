@@ -63,7 +63,6 @@ export const LoginView: React.FC<LoginViewProps> = ({ onGoToAdmin }) => {
   const [loginPhone, setLoginPhone] = useState('');
   const [otpCode, setOtpCode] = useState('');
   const [otpSent, setOtpSent] = useState(false);
-  const [demoOtpHint, setDemoOtpHint] = useState('');
   const [newPassword, setNewPassword] = useState('');
 
   // Shared register fields
@@ -96,7 +95,6 @@ export const LoginView: React.FC<LoginViewProps> = ({ onGoToAdmin }) => {
   const resetOtpState = () => {
     setOtpSent(false);
     setOtpCode('');
-    setDemoOtpHint('');
     setError('');
     setPendingNotice('');
   };
@@ -141,7 +139,6 @@ export const LoginView: React.FC<LoginViewProps> = ({ onGoToAdmin }) => {
       return;
     }
     setOtpSent(true);
-    setDemoOtpHint(res.demoOtp || '');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -424,12 +421,9 @@ export const LoginView: React.FC<LoginViewProps> = ({ onGoToAdmin }) => {
 
                     {otpSent && (
                       <div className="space-y-2">
-                        {demoOtpHint && (
-                          <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-xl p-2.5 text-xs flex items-center justify-between">
-                            <span>Your 6-digit OTP:</span>
-                            <span className="font-mono font-extrabold text-sm tracking-widest">{demoOtpHint}</span>
-                          </div>
-                        )}
+                        <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-xl p-2.5 text-xs">
+                          OTP sent via SMS to your registered phone number.
+                        </div>
                         <div>
                           <label className="block text-xs font-semibold text-slate-700 mb-1">Enter 6-digit OTP</label>
                           <div className="relative">
@@ -528,12 +522,9 @@ export const LoginView: React.FC<LoginViewProps> = ({ onGoToAdmin }) => {
 
                 {otpSent && (
                   <>
-                    {demoOtpHint && (
-                      <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-xl p-2.5 text-xs flex items-center justify-between">
-                        <span>Reset OTP:</span>
-                        <span className="font-mono font-extrabold text-sm tracking-widest">{demoOtpHint}</span>
-                      </div>
-                    )}
+                    <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-xl p-2.5 text-xs">
+                      Reset OTP sent via SMS to your registered phone number.
+                    </div>
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1">6-digit OTP</label>
                       <input

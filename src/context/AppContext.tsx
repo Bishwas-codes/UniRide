@@ -57,7 +57,7 @@ interface AppContextType {
   registerAccount: (
     data: RegisterPayload
   ) => Promise<{ success: boolean; error?: string; pendingVerification?: boolean; message?: string }>;
-  requestOtp: (phone: string, expectedRole: "student" | "driver", universityId: string, purpose?: "login" | "reset") => Promise<{ success: boolean; error?: string; demoOtp?: string; pendingVerification?: boolean }>;
+  requestOtp: (phone: string, expectedRole: "student" | "driver", universityId: string, purpose?: "login" | "reset") => Promise<{ success: boolean; error?: string; pendingVerification?: boolean }>;
   loginWithOtp: (phone: string, otp: string, expectedRole: "student" | "driver", universityId: string) => Promise<{ success: boolean; error?: string; pendingVerification?: boolean }>;
   resetPasswordWithOtp: (phone: string, otp: string, newPassword: string, expectedRole: "student" | "driver", universityId: string) => Promise<{ success: boolean; error?: string; message?: string }>;
   updateDriverLocation: (driverId: string, coords: { lat: number; lng: number } | null) => Promise<void>;
@@ -278,7 +278,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (!res.ok || !data.success) {
         return { success: false, error: data.error || "Failed to send OTP.", pendingVerification: Boolean(data.pendingVerification) };
       }
-      return { success: true, demoOtp: data.demoOtp };
+      return { success: true };
     } catch {
       return { success: false, error: "Unable to reach server." };
     }
