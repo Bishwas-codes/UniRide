@@ -407,7 +407,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onGoToAdmin }) => {
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1">Registered Email</label>
                       <div className="relative">
-                        <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                        <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                         <input
                           type="email"
                           required

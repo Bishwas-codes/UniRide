@@ -146,11 +146,32 @@ async function sendEmailOtp(toEmail, code, purpose) {
   }
   const host = process.env.SMTP_HOST || "smtp.gmail.com";
   const port = Number(process.env.SMTP_PORT || 465);
+  // Optional: Brevo HTTP API (port 443, never blocked on Render free tier)
+  const brevoKey = process.env.BREVO_API_KEY;
+  if (brevoKey) {
+    const actionText = purpose === "reset" ? "Password Reset" : "Sign In";
+    const resp = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: { "api-key": brevoKey, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sender: { name: "UniRide", email: process.env.SMTP_USER || "noreply@uniride.app" },
+        to: [{ email: toEmail }],
+        subject: `UniRide ${actionText} OTP: ${code}`,
+        htmlContent: `<p>Your UniRide ${actionText} OTP is <strong>${code}</strong>. Valid for 5 minutes.</p>`,
+      }),
+    });
+    if (!resp.ok) throw new Error(`Brevo API failed: ${await resp.text()}`);
+    return { configured: true };
+  }
+
   const transporter = nodemailer.createTransport({
     host,
     port,
     secure: port === 465,
     auth: { user, pass },
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000,
   });
 
   const actionText = purpose === "reset" ? "Password Reset" : "Sign In";
