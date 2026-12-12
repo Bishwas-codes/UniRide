@@ -123,12 +123,12 @@ export const LoginView: React.FC<LoginViewProps> = ({ onGoToAdmin }) => {
       setError('Please select your University / College.');
       return;
     }
-    if (!loginPhone.trim()) {
-      setError('Please enter your registered phone number.');
+    if (!email.trim()) {
+      setError('Please enter your registered email.');
       return;
     }
     setLoading(true);
-    const res = await requestOtp(loginPhone, roleOption, universityId, purpose);
+    const res = await requestOtp(email, roleOption, universityId, purpose);
     setLoading(false);
     if (!res.success) {
       if (res.pendingVerification) {
@@ -159,7 +159,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onGoToAdmin }) => {
           return;
         }
         setLoading(true);
-        const res = await loginWithOtp(loginPhone, otpCode, roleOption, universityId);
+        const res = await loginWithOtp(email, otpCode, roleOption, universityId);
         setLoading(false);
         if (!res.success) {
           if (res.pendingVerification) {
@@ -190,7 +190,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onGoToAdmin }) => {
         return;
       }
       setLoading(true);
-      const res = await resetPasswordWithOtp(loginPhone, otpCode, newPassword, roleOption, universityId);
+      const res = await resetPasswordWithOtp(email, otpCode, newPassword, roleOption, universityId);
       setLoading(false);
       if (!res.success) {
         setError(res.error || 'Password reset failed.');
@@ -389,7 +389,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onGoToAdmin }) => {
                       loginMethod === 'otp' ? 'bg-emerald-100 text-emerald-800' : 'text-slate-500 hover:bg-slate-100'
                     }`}
                   >
-                    Phone + OTP
+                    Email + OTP
                   </button>
                   <button
                     type="button"
@@ -405,15 +405,15 @@ export const LoginView: React.FC<LoginViewProps> = ({ onGoToAdmin }) => {
                 {loginMethod === 'otp' ? (
                   <div className="space-y-3">
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">Registered Phone Number</label>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">Registered Email</label>
                       <div className="relative">
                         <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                         <input
-                          type="tel"
+                          type="email"
                           required
-                          value={loginPhone}
-                          onChange={e => setLoginPhone(e.target.value)}
-                          placeholder="+91 98765 43210"
+                          value={email}
+                          onChange={e => setEmail(e.target.value)}
+                          placeholder={roleOption === "student" ? `csm25052${allowedDomains[0] || "@tezu.ac.in"}` : "driver@gmail.com"}
                           className="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
                         />
                       </div>
@@ -422,7 +422,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onGoToAdmin }) => {
                     {otpSent && (
                       <div className="space-y-2">
                         <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-xl p-2.5 text-xs">
-                          OTP sent via SMS to your registered phone number.
+                          OTP sent to your registered email. Check your inbox.
                         </div>
                         <div>
                           <label className="block text-xs font-semibold text-slate-700 mb-1">Enter 6-digit OTP</label>
@@ -495,7 +495,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onGoToAdmin }) => {
             {authMode === 'forgot' && (
               <div className="space-y-3 bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-800">Reset Password via Phone OTP</span>
+                  <span className="text-xs font-bold text-slate-800">Reset Password via Email OTP</span>
                   <button
                     type="button"
                     onClick={() => { setAuthMode('login'); resetOtpState(); }}
@@ -506,15 +506,15 @@ export const LoginView: React.FC<LoginViewProps> = ({ onGoToAdmin }) => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Registered Phone Number</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Registered Email</label>
                   <div className="relative">
                     <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                     <input
-                      type="tel"
+                      type="email"
                       required
-                      value={loginPhone}
-                      onChange={e => setLoginPhone(e.target.value)}
-                      placeholder="+91 98765 43210"
+                      value={email}
+                      onChange={e => setEmail(e.target.value)}
+                      placeholder={roleOption === "student" ? `csm25052${allowedDomains[0] || "@tezu.ac.in"}` : "driver@gmail.com"}
                       className="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-200 rounded-xl bg-white focus:ring-2 focus:ring-emerald-500 outline-none"
                     />
                   </div>
@@ -523,7 +523,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onGoToAdmin }) => {
                 {otpSent && (
                   <>
                     <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-xl p-2.5 text-xs">
-                      Reset OTP sent via SMS to your registered phone number.
+                      Reset OTP sent to your registered email. Check your inbox.
                     </div>
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1">6-digit OTP</label>

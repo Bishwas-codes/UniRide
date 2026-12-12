@@ -57,9 +57,9 @@ interface AppContextType {
   registerAccount: (
     data: RegisterPayload
   ) => Promise<{ success: boolean; error?: string; pendingVerification?: boolean; message?: string }>;
-  requestOtp: (phone: string, expectedRole: "student" | "driver", universityId: string, purpose?: "login" | "reset") => Promise<{ success: boolean; error?: string; pendingVerification?: boolean }>;
-  loginWithOtp: (phone: string, otp: string, expectedRole: "student" | "driver", universityId: string) => Promise<{ success: boolean; error?: string; pendingVerification?: boolean }>;
-  resetPasswordWithOtp: (phone: string, otp: string, newPassword: string, expectedRole: "student" | "driver", universityId: string) => Promise<{ success: boolean; error?: string; message?: string }>;
+  requestOtp: (email: string, expectedRole: "student" | "driver", universityId: string, purpose?: "login" | "reset") => Promise<{ success: boolean; error?: string; pendingVerification?: boolean }>;
+  loginWithOtp: (email: string, otp: string, expectedRole: "student" | "driver", universityId: string) => Promise<{ success: boolean; error?: string; pendingVerification?: boolean }>;
+  resetPasswordWithOtp: (email: string, otp: string, newPassword: string, expectedRole: "student" | "driver", universityId: string) => Promise<{ success: boolean; error?: string; message?: string }>;
   updateDriverLocation: (driverId: string, coords: { lat: number; lng: number } | null) => Promise<void>;
   logout: () => Promise<void>;
   updateUserProfile: (data: Partial<User>) => void;
@@ -263,7 +263,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
 
   const requestOtp = async (
-    phone: string,
+    email: string,
     expectedRole: "student" | "driver",
     universityId: string,
     purpose: "login" | "reset" = "login"
@@ -272,7 +272,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const res = await fetch("/api/auth/request-otp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone, expectedRole, universityId, purpose }),
+        body: JSON.stringify({ email, expectedRole, universityId, purpose }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
@@ -285,7 +285,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const loginWithOtp = async (
-    phone: string,
+    email: string,
     otp: string,
     expectedRole: "student" | "driver",
     universityId: string
@@ -294,7 +294,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const res = await fetch("/api/auth/verify-otp-login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone, otp, expectedRole, universityId }),
+        body: JSON.stringify({ email, otp, expectedRole, universityId }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
@@ -310,7 +310,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const resetPasswordWithOtp = async (
-    phone: string,
+    email: string,
     otp: string,
     newPassword: string,
     expectedRole: "student" | "driver",
@@ -320,7 +320,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const res = await fetch("/api/auth/reset-password", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone, otp, newPassword, expectedRole, universityId }),
+        body: JSON.stringify({ email, otp, newPassword, expectedRole, universityId }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) return { success: false, error: data.error || "Reset failed." };

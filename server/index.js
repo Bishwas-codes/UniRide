@@ -1,4 +1,5 @@
 import express from 'express';
+import nodemailer from 'nodemailer';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -135,6 +136,53 @@ function normalizePhoneKey(phone) {
   return digits.length > 10 ? digits.slice(-10) : digits;
 }
 
+
+
+async function sendEmailOtp(toEmail, code, purpose) {
+  const user = process.env.SMTP_USER;
+  const pass = process.env.SMTP_PASS;
+  if (!user || !pass) {
+    return { configured: false };
+  }
+  const host = process.env.SMTP_HOST || "smtp.gmail.com";
+  const port = Number(process.env.SMTP_PORT || 465);
+  const transporter = nodemailer.createTransport({
+    host,
+    port,
+    secure: port === 465,
+    auth: { user, pass },
+  });
+
+  const actionText = purpose === "reset" ? "Password Reset" : "Sign In";
+  await transporter.sendMail({
+    from: process.env.SMTP_FROM || `"UniRide" <${user}>`,
+    to: toEmail,
+    subject: `UniRide ${actionText} OTP: ${code}`,
+    text: `Your UniRide ${actionText} OTP is ${code}. It is valid for 5 minutes.`,
+    html: `
+      <div style="font-family:sans-serif;max-width:480px;margin:auto;padding:24px;border:1px solid #e2e8f0;border-radius:16px;">
+        <h2 style="color:#059669;margin:0 0 8px;">UniRide ${actionText}</h2>
+        <p style="color:#334155;font-size:14px;">Use the 6-digit OTP below to complete your ${actionText.toLowerCase()}:</p>
+        <div style="font-size:28px;font-weight:800;letter-spacing:6px;background:#f1f5f9;padding:14px;text-align:center;border-radius:12px;color:#0f172a;margin:16px 0;">
+          ${code}
+        </div>
+        <p style="color:#64748b;font-size:12px;">This code expires in 5 minutes. If you did not request this, you can ignore this email.</p>
+      </div>
+    `,
+  });
+  return { configured: true };
+}
+
+function findUserByEmail(email, expectedRole, universityId) {
+  const normalized = String(email || "").trim().toLowerCase();
+  if (!normalized) return null;
+  const row = db.prepare("SELECT data_json FROM users WHERE email = ?").get(normalized);
+  if (!row) return null;
+  const u = JSON.parse(row.data_json);
+  if (expectedRole && u.role !== expectedRole) return null;
+  if (universityId && u.role !== "admin" && u.universityId !== universityId) return null;
+  return u;
+}
 
 async function sendSmsOtp(rawPhone, code, purpose) {
   const digits = String(rawPhone || "").replace(/\D/g, "");
@@ -465,16 +513,16 @@ app.post('/api/auth/login', (req, res) => {
 
 
 app.post("/api/auth/request-otp", async (req, res) => {
-  const { phone, expectedRole, universityId, purpose = "login" } = req.body || {};
+  const { email, expectedRole, universityId, purpose = "login" } = req.body || {};
   const role = expectedRole === "driver" ? "driver" : "student";
-  if (!phone) return res.status(400).json({ success: false, error: "Phone number is required." });
+  if (!email) return res.status(400).json({ success: false, error: "Email address is required." });
   if (!universityId) return res.status(400).json({ success: false, error: "Please choose your University / College." });
 
-  const user = findUserByPhone(phone, role, universityId);
+  const user = findUserByEmail(email, role, universityId);
   if (!user) {
     return res.status(404).json({
       success: false,
-      error: "No registered account found with this phone number for the selected university and role.",
+      error: "No registered account found with this email for the selected university and role.",
     });
   }
 
@@ -489,43 +537,43 @@ app.post("/api/auth/request-otp", async (req, res) => {
     }
   }
 
-  const phoneKey = normalizePhoneKey(phone);
+  const emailKey = user.email.toLowerCase();
   const code = String(crypto.randomInt(100000, 999999));
   const expiresAt = Date.now() + 5 * 60 * 1000;
   const otpId = `otp-${Date.now()}-${crypto.randomInt(100, 999)}`;
 
   try {
-    const smsRes = await sendSmsOtp(user.phone, code, purpose);
-    if (!smsRes.provider) {
+    const mailRes = await sendEmailOtp(user.email, code, purpose);
+    if (!mailRes.configured) {
       return res.status(503).json({
         success: false,
-        error: "SMS gateway is not configured on the server. Add TWILIO_ACCOUNT_SID/TWILIO_AUTH_TOKEN/TWILIO_PHONE_NUMBER or FAST2SMS_API_KEY in Render Environment Variables.",
+        error: "Email OTP is not configured on the server. Add SMTP_USER and SMTP_PASS (Gmail App Password) in Render Environment Variables.",
       });
     }
   } catch (err) {
-    console.error("SMS OTP send error:", err);
+    console.error("Email OTP send error:", err);
     return res.status(502).json({
       success: false,
-      error: "Failed to send OTP SMS to your registered phone number. Please check SMS provider settings.",
+      error: "Failed to send OTP email. Please check SMTP_USER / SMTP_PASS settings.",
     });
   }
 
   db.prepare("INSERT INTO otp_codes (id, phone_key, user_id, purpose, code, expires_at, used) VALUES (?, ?, ?, ?, ?, ?, 0)")
-    .run(otpId, phoneKey, user.id, purpose, code, expiresAt);
+    .run(otpId, emailKey, user.id, purpose, code, expiresAt);
 
   res.json({
     success: true,
-    message: `OTP sent via SMS to your registered phone number.`,
+    message: `OTP sent to ${user.email}. Check your inbox (and spam folder).`,
   });
 });
 
 app.post("/api/auth/verify-otp-login", (req, res) => {
-  const { phone, otp, expectedRole, universityId } = req.body || {};
+  const { email, otp, expectedRole, universityId } = req.body || {};
   const role = expectedRole === "driver" ? "driver" : "student";
-  if (!phone || !otp) {
-    return res.status(400).json({ success: false, error: "Phone number and OTP are required." });
+  if (!email || !otp) {
+    return res.status(400).json({ success: false, error: "Email and OTP are required." });
   }
-  const user = findUserByPhone(phone, role, universityId);
+  const user = findUserByEmail(email, role, universityId);
   if (!user) {
     return res.status(404).json({ success: false, error: "Account not found." });
   }
@@ -541,10 +589,10 @@ app.post("/api/auth/verify-otp-login", (req, res) => {
     }
   }
 
-  const phoneKey = normalizePhoneKey(phone);
+  const emailKey = user.email.toLowerCase();
   const row = db.prepare(
     "SELECT id, code, expires_at, used FROM otp_codes WHERE phone_key = ? AND user_id = ? AND purpose = 'login' ORDER BY expires_at DESC LIMIT 1"
-  ).get(phoneKey, user.id);
+  ).get(emailKey, user.id);
 
   if (!row || row.used || row.expires_at < Date.now() || row.code !== String(otp).trim()) {
     return res.status(401).json({ success: false, error: "Invalid or expired OTP." });
@@ -556,23 +604,23 @@ app.post("/api/auth/verify-otp-login", (req, res) => {
 });
 
 app.post("/api/auth/reset-password", (req, res) => {
-  const { phone, otp, newPassword, expectedRole, universityId } = req.body || {};
+  const { email, otp, newPassword, expectedRole, universityId } = req.body || {};
   const role = expectedRole === "driver" ? "driver" : "student";
-  if (!phone || !otp || !newPassword) {
-    return res.status(400).json({ success: false, error: "Phone, OTP, and new password are required." });
+  if (!email || !otp || !newPassword) {
+    return res.status(400).json({ success: false, error: "Email, OTP, and new password are required." });
   }
   if (String(newPassword).length < 6) {
     return res.status(400).json({ success: false, error: "New password must be at least 6 characters." });
   }
-  const user = findUserByPhone(phone, role, universityId);
+  const user = findUserByEmail(email, role, universityId);
   if (!user) {
     return res.status(404).json({ success: false, error: "Account not found." });
   }
 
-  const phoneKey = normalizePhoneKey(phone);
+  const emailKey = user.email.toLowerCase();
   const row = db.prepare(
     "SELECT id, code, expires_at, used FROM otp_codes WHERE phone_key = ? AND user_id = ? AND purpose = 'reset' ORDER BY expires_at DESC LIMIT 1"
-  ).get(phoneKey, user.id);
+  ).get(emailKey, user.id);
 
   if (!row || row.used || row.expires_at < Date.now() || row.code !== String(otp).trim()) {
     return res.status(401).json({ success: false, error: "Invalid or expired OTP." });
