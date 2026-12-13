@@ -14,7 +14,8 @@ import {
   Tag,
   Shield,
   X,
-  Sparkles
+  Sparkles,
+  Upload
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
@@ -29,8 +30,8 @@ export const LostAndFoundView: React.FC = () => {
   // Form states
   const [itemName, setItemName] = useState('');
   const [category, setCategory] = useState<LostItemReport['category']>('Electronics');
-  const [vehicleNumber, setVehicleNumber] = useState('');
-  const [driverName, setDriverName] = useState('');
+  const [reportType, setReportType] = useState<'LOST' | 'FOUND'>('LOST');
+  const [photoData, setPhotoData] = useState('');
   const [rideRoute, setRideRoute] = useState('');
   const [dateLost, setDateLost] = useState(new Date().toISOString().split('T')[0]);
   const [description, setDescription] = useState('');
@@ -38,7 +39,10 @@ export const LostAndFoundView: React.FC = () => {
   const [contactPhone, setContactPhone] = useState(currentUser?.phone || '');
 
   const filteredItems = lostItems.filter(item => {
-    const searchTarget = `${item.itemName} ${item.vehicleNumber || ''} ${item.driverName || ''} ${item.description}`.toLowerCase();
+    const searchTarget = `${item.itemName} ${item.vehicleNumber || ''} ${item.driverName || ''} ${item.photoData && (
+                    <img src={item.photoData} alt={item.itemName} className="mb-2 max-h-40 rounded-xl object-cover border border-slate-200" />
+                  )}
+                  {item.description}`.toLowerCase();
     if (searchQuery && !searchTarget.includes(searchQuery.toLowerCase())) return false;
     if (selectedStatus !== 'ALL' && item.status !== selectedStatus) return false;
     if (selectedCategory !== 'ALL' && item.category !== selectedCategory) return false;
@@ -52,8 +56,8 @@ export const LostAndFoundView: React.FC = () => {
     reportLostItem({
       itemName: itemName.trim(),
       category,
-      vehicleNumber: vehicleNumber.trim().toUpperCase() || undefined,
-      driverName: driverName.trim() || undefined,
+      reportType,
+      photoData: photoData || undefined,
       rideRoute: rideRoute.trim() || undefined,
       dateLost,
       description: description.trim(),
@@ -70,24 +74,15 @@ export const LostAndFoundView: React.FC = () => {
     setIsReportModalOpen(false);
     setItemName('');
     setDescription('');
-    setVehicleNumber('');
   };
 
   return (
     <div className="space-y-6">
       {/* Banner */}
-      <div className="bg-gradient-to-r from-blue-700 via-teal-800 to-slate-900 rounded-3xl p-6 sm:p-8 text-white shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+      <div className="bg-emerald-900 rounded-xl p-6 sm:p-8 text-white shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div>
-          <div className="inline-flex items-center gap-1.5 bg-blue-400/20 text-blue-200 border border-blue-400/30 px-3 py-1 rounded-full text-xs font-bold mb-2">
-            <HelpCircle className="w-3.5 h-3.5 text-blue-300" />
-            Value-Add Idea #7: Vehicle Matched Lost & Found
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-black">
-            TomTom Lost & Found Registry
-          </h1>
-          <p className="text-xs sm:text-sm text-blue-100/90 mt-1 max-w-xl">
-            Left an umbrella, calculator, notebook, or headphones in a campus rickshaw? Report it with the driver vehicle number for direct campus recovery.
-          </p>
+          <h1>Lost and found</h1>
+          <p className="text-sm mt-2">Report an item using the vehicle number so the driver can identify the ride.</p>
         </div>
 
         <button
@@ -100,7 +95,7 @@ export const LostAndFoundView: React.FC = () => {
       </div>
 
       {/* Filter and Search Bar */}
-      <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col sm:flex-row gap-3">
+      <div className="bg-white p-4 sm:p-5 rounded-xl border border-slate-200 shadow-xs flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
           <input
@@ -156,7 +151,7 @@ export const LostAndFoundView: React.FC = () => {
           return (
             <div
               key={item.id}
-              className={`bg-white rounded-3xl border p-5 transition-all shadow-xs flex flex-col justify-between ${
+              className={`bg-white rounded-xl border p-5 transition-all shadow-xs flex flex-col justify-between ${
                 item.status === 'OPEN' ? 'border-amber-200 hover:border-amber-300' : 'border-slate-200 opacity-80'
               }`}
             >
@@ -183,20 +178,9 @@ export const LostAndFoundView: React.FC = () => {
 
                 {/* Vehicle & Date metadata */}
                 <div className="grid grid-cols-2 gap-2 my-3 text-[11px] text-slate-600">
+                  
                   <div>
-                    <span className="text-slate-400 block text-[10px] uppercase font-bold">Vehicle Plate:</span>
-                    <span className="font-mono font-bold text-slate-800">
-                      {item.vehicleNumber || 'Unknown Plate'}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block text-[10px] uppercase font-bold">Driver / Stand:</span>
-                    <span className="font-medium text-slate-800">
-                      {item.driverName || 'Campus Route'}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block text-[10px] uppercase font-bold">Date Lost:</span>
+                    <span className="text-slate-400 block text-[10px] uppercase font-bold">{item.reportType === "FOUND" ? "Date Found:" : "Date Lost:"}</span>
                     <span>{item.dateLost}</span>
                   </div>
                   <div>
@@ -207,7 +191,7 @@ export const LostAndFoundView: React.FC = () => {
 
                 {item.rewardOffered && (
                   <div className="bg-amber-50 text-amber-900 text-xs px-2.5 py-1 rounded-lg border border-amber-200 font-bold flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+                    
                     Reward: {item.rewardOffered}
                   </div>
                 )}
@@ -244,7 +228,7 @@ export const LostAndFoundView: React.FC = () => {
                     className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1"
                   >
                     <Phone className="w-3.5 h-3.5" />
-                    <span>Call Student</span>
+                    <span>Call Reporter</span>
                   </a>
                 </div>
               </div>
@@ -256,17 +240,17 @@ export const LostAndFoundView: React.FC = () => {
       {/* Report Modal */}
       {isReportModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto">
-          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden border border-slate-100 animate-in fade-in zoom-in-95 duration-200">
-            <div className="bg-gradient-to-r from-blue-700 to-teal-800 p-5 text-white relative">
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden border border-slate-100 animate-in fade-in zoom-in-95 duration-200">
+            <div className="bg-emerald-900 p-5 text-white relative">
               <button
                 onClick={() => setIsReportModalOpen(false)}
                 className="absolute top-4 right-4 text-white/80 hover:text-white bg-white/10 p-1.5 rounded-full"
               >
                 <X className="w-5 h-5" />
               </button>
-              <h3 className="text-xl font-black">Report Item Left in Rickshaw</h3>
+              <h3 className="text-xl font-bold">Report Lost or Found Item</h3>
               <p className="text-xs text-blue-100">
-                Helps campus security and drivers identify and return your belonging.
+                Post any lost or found item on campus so students and drivers can help return it.
               </p>
             </div>
 
@@ -305,45 +289,74 @@ export const LostAndFoundView: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Vehicle Number (Plate)
-                  </label>
-                  <input
-                    type="text"
-                    value={vehicleNumber}
-                    onChange={e => setVehicleNumber(e.target.value)}
-                    placeholder="UP-65-TT-XXXX"
-                    className="w-full text-xs p-2.5 rounded-xl border border-slate-300 uppercase font-mono"
-                  />
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Report Type</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setReportType("LOST")}
+                      className={`py-2 rounded-xl text-xs font-bold border transition-all ${
+                        reportType === "LOST"
+                          ? "bg-rose-50 border-rose-500 text-rose-800"
+                          : "bg-white border-slate-300 text-slate-600"
+                      }`}
+                    >
+                      Lost Item
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setReportType("FOUND")}
+                      className={`py-2 rounded-xl text-xs font-bold border transition-all ${
+                        reportType === "FOUND"
+                          ? "bg-emerald-50 border-emerald-500 text-emerald-800"
+                          : "bg-white border-slate-300 text-slate-600"
+                      }`}
+                    >
+                      Found Item
+                    </button>
+                  </div>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Driver Name (if remembered)
-                  </label>
-                  <input
-                    type="text"
-                    value={driverName}
-                    onChange={e => setDriverName(e.target.value)}
-                    placeholder="e.g. Ramu Bhaiya"
-                    className="w-full text-xs p-2.5 rounded-xl border border-slate-300"
-                  />
-                </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  {reportType === "FOUND" ? "Date Found" : "Date Lost"}
+                </label>
+                <input
+                  type="date"
+                  value={dateLost}
+                  onChange={e => setDateLost(e.target.value)}
+                  className="w-full text-xs p-2.5 rounded-xl border border-slate-300"
+                  required
+                />
+              </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Date Lost
-                  </label>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Add Photo (Optional)
+                </label>
+                <label className="flex items-center justify-center gap-2 w-full px-3 py-2 border-2 border-dashed border-slate-300 hover:border-emerald-500 rounded-xl cursor-pointer bg-slate-50 text-xs font-semibold text-slate-700">
+                  <Upload className="w-4 h-4 text-emerald-600" />
+                  <span>{photoData ? "Photo attached (click to change)" : "Upload item photo (Max 3MB)"}</span>
                   <input
-                    type="date"
-                    value={dateLost}
-                    onChange={e => setDateLost(e.target.value)}
-                    className="w-full text-xs p-2.5 rounded-xl border border-slate-300"
-                    required
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={e => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      if (file.size > 3 * 1024 * 1024) {
+                        alert("Photo must be under 3 MB.");
+                        return;
+                      }
+                      const reader = new FileReader();
+                      reader.onload = () => setPhotoData(String(reader.result || ""));
+                      reader.readAsDataURL(file);
+                    }}
                   />
-                </div>
+                </label>
+                {photoData && (
+                  <img src={photoData} alt="Preview" className="mt-2 h-24 w-24 object-cover rounded-xl border border-slate-200" />
+                )}
               </div>
 
               <div>

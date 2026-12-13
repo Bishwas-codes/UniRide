@@ -16,37 +16,33 @@ export const DriverReviewModal: React.FC<DriverReviewModalProps> = ({
   onClose
 }) => {
   const { currentUser, addDriverReview } = useApp();
-  const [rating, setRating] = useState(5);
+  const previous = driver?.reviews.find(r=>r.studentId===currentUser?.id);
+  const [rating, setRating] = useState(previous?.rating ?? 0);
+  const [saving,setSaving] = useState(false);
+  const [error,setError] = useState('');
   const [hoverRating, setHoverRating] = useState(0);
-  const [comment, setComment] = useState('');
+  const [comment, setComment] = useState(previous?.comment ?? '');
   const [submitted, setSubmitted] = useState(false);
 
   if (!isOpen || !driver) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!comment.trim()) return;
-
-    addDriverReview(driver.id, rating, comment.trim());
-
+    if (!rating || saving) return;
+    setSaving(true);
+    setError('');
     try {
-      confetti({ particleCount: 40, spread: 50, origin: { y: 0.6 } });
-    } catch {
-      // ignore
-    }
-
-    setSubmitted(true);
-    setTimeout(() => {
-      setSubmitted(false);
-      setComment('');
-      onClose();
-    }, 1500);
+      await addDriverReview(driver.id,rating,comment.trim());
+      setSubmitted(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to save rating.');
+    } finally { setSaving(false); }
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto">
-      <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden border border-slate-100 animate-in fade-in zoom-in-95 duration-200">
-        <div className="bg-gradient-to-r from-emerald-600 to-teal-700 p-5 text-white relative">
+      <div className="bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden border border-slate-100 animate-in fade-in zoom-in-95 duration-200">
+        <div className="bg-emerald-900 p-5 text-white relative">
           <button
             onClick={onClose}
             className="absolute top-4 right-4 text-white/80 hover:text-white bg-white/10 p-1.5 rounded-full"
@@ -56,7 +52,7 @@ export const DriverReviewModal: React.FC<DriverReviewModalProps> = ({
           <span className="text-[10px] font-bold uppercase tracking-wider bg-emerald-400 text-slate-900 px-2 py-0.5 rounded-full">
             Driver Review & Rating
           </span>
-          <h3 className="text-xl font-black mt-1">Review {driver.name}</h3>
+          <h3 className="text-xl font-bold mt-1">Review {driver.name}</h3>
           <p className="text-xs text-emerald-100">
             Vehicle: {driver.vehicleNumber} ({driver.vehicleColor})
           </p>
@@ -64,10 +60,10 @@ export const DriverReviewModal: React.FC<DriverReviewModalProps> = ({
 
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
           {submitted ? (
-            <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl text-center space-y-1">
+            <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-center space-y-1">
               <CheckCircle2 className="w-8 h-8 text-emerald-600 mx-auto" />
               <div className="text-sm font-bold text-emerald-900">Review Submitted!</div>
-              <p className="text-xs text-emerald-700">Thank you for keeping campus travel safe & rated.</p>
+              <p className="text-xs text-emerald-700">Your rating has been saved.</p><p><button type="button" onClick={onClose}>Done</button></p>
             </div>
           ) : (
             <>
@@ -81,7 +77,7 @@ export const DriverReviewModal: React.FC<DriverReviewModalProps> = ({
                     <button
                       type="button"
                       key={star}
-                      onClick={() => setRating(star)}
+                      aria-label={star + " stars"} aria-pressed={rating===star} onClick={() => setRating(star)}
                       onMouseEnter={() => setHoverRating(star)}
                       onMouseLeave={() => setHoverRating(0)}
                       className="p-1 text-2xl transition-transform hover:scale-125 focus:outline-none"
@@ -97,7 +93,7 @@ export const DriverReviewModal: React.FC<DriverReviewModalProps> = ({
                   ))}
                 </div>
                 <span className="text-xs font-bold text-slate-500 mt-1 block">
-                  {rating === 5
+                  {rating === 0 ? 'Select a star' : rating === 5
                     ? 'Excellent • Safe & Courteous'
                     : rating === 4
                     ? 'Very Good • Punctual'
@@ -107,10 +103,10 @@ export const DriverReviewModal: React.FC<DriverReviewModalProps> = ({
                 </span>
               </div>
 
-              {/* Review Comment */}
+              {error && <p role="alert" className="text-red-700">{error}</p>}
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Student Feedback / Experience
+                  Comment (optional)
                 </label>
                 <textarea
                   rows={3}
@@ -118,7 +114,7 @@ export const DriverReviewModal: React.FC<DriverReviewModalProps> = ({
                   onChange={e => setComment(e.target.value)}
                   placeholder="e.g. Very polite bhaiya, drove safely inside campus, accepted UPI payment easily..."
                   className="w-full text-xs p-3 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                  required
+                  maxLength={500}
                 />
               </div>
 
@@ -135,10 +131,10 @@ export const DriverReviewModal: React.FC<DriverReviewModalProps> = ({
                   Cancel
                 </button>
                 <button
-                  type="submit"
-                  className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs"
+                  disabled={!rating || saving} type="submit"
+                  className="disabled:opacity-50 px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs"
                 >
-                  Submit Review
+                  {saving ? 'Saving…' : 'Save rating'}
                 </button>
               </div>
             </>

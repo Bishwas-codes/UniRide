@@ -26,7 +26,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({ onBackToApp }) =
 
   return (
     <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center p-4">
-      <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden border border-slate-800">
+      <div className="w-full max-w-md bg-white rounded-xl shadow-2xl overflow-hidden border border-slate-800">
         {/* Admin Website Banner */}
         <div className="bg-slate-900 px-6 py-6 text-white border-b border-slate-800">
           <div className="flex items-center gap-3">

@@ -9,6 +9,7 @@ import {
   Calculator,
   Bell,
   HelpCircle,
+  Ticket,
   LogOut,
   CheckCircle2,
   User as UserIcon
@@ -52,19 +53,19 @@ export const Navbar: React.FC<NavbarProps> = ({
       <div
         className={`text-white text-xs px-4 py-1.5 font-medium flex items-center justify-between ${
           isAdmin
-            ? 'bg-gradient-to-r from-slate-900 via-purple-950 to-slate-900'
-            : 'bg-gradient-to-r from-emerald-600 via-teal-700 to-emerald-800'
+            ? 'bg-emerald-900'
+            : 'bg-emerald-900'
         }`}
       >
         <div className="container mx-auto flex items-center justify-between">
           <div className="flex items-center gap-2">
             <span className="bg-white/20 text-white font-bold px-2 py-0.5 rounded text-[10px] tracking-wide uppercase">
-              {isAdmin ? 'Admin Website' : isDriver ? 'Driver App' : 'Host / Pillion App'}
+              {isAdmin ? 'Admin Website' : isDriver ? 'Driver App' : 'Rider'}
             </span>
             <span className="hidden sm:inline text-white/90">
               {isAdmin
-                ? 'UniRide Platform Administration & Verification Portal'
-                : 'Campus TomTom & Auto Ride-Pooling'}
+                ? 'Campus administration'
+                : 'Campus rides'}
             </span>
           </div>
           <div className="flex items-center gap-3 text-[11px]">
@@ -92,8 +93,8 @@ export const Navbar: React.FC<NavbarProps> = ({
             <div
               className={`w-10 h-10 rounded-xl flex items-center justify-center text-white shadow-md ${
                 isAdmin
-                  ? 'bg-gradient-to-tr from-purple-700 to-indigo-600'
-                  : 'bg-gradient-to-tr from-emerald-600 to-teal-500'
+                  ? 'bg-emerald-900'
+                  : 'bg-emerald-900'
               }`}
             >
               {isAdmin ? <Shield className="w-5 h-5" /> : <Car className="w-5 h-5" />}
@@ -156,6 +157,17 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <HelpCircle className="w-3.5 h-3.5 text-blue-500" />
                   Lost &amp; Found
                 </button>
+                <button
+                  onClick={() => setCurrentTab('tickets')}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 ${
+                    currentTab === 'tickets'
+                      ? 'bg-white text-emerald-700 shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Ticket className="w-3.5 h-3.5 text-indigo-500" />
+                  Sell Tickets
+                </button>
               </>
             )}
 
@@ -182,6 +194,17 @@ export const Navbar: React.FC<NavbarProps> = ({
                 >
                   <HelpCircle className="w-3.5 h-3.5 text-blue-500" />
                   Lost &amp; Found
+                </button>
+                <button
+                  onClick={() => setCurrentTab('tickets')}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 ${
+                    currentTab === 'tickets'
+                      ? 'bg-white text-teal-700 shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Ticket className="w-3.5 h-3.5 text-indigo-500" />
+                  Sell Tickets
                 </button>
               </>
             )}
@@ -226,7 +249,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               </button>
 
               {showNotifications && (
-                <div className="absolute right-0 mt-2 w-80 bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden z-50">
+                <div className="absolute right-0 mt-2 w-80 bg-white rounded-xl shadow-xl border border-slate-200 overflow-hidden z-50">
                   <div className="p-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
                     <span className="text-xs font-bold text-slate-800">Notifications</span>
                     <button
@@ -339,6 +362,14 @@ export const Navbar: React.FC<NavbarProps> = ({
               >
                 <HelpCircle className="w-4 h-4" /> Lost
               </button>
+              <button
+                onClick={() => setCurrentTab('tickets')}
+                className={`flex flex-col items-center gap-0.5 px-2 py-1 rounded-lg ${
+                  currentTab === 'tickets' ? 'text-emerald-700 font-bold' : ''
+                }`}
+              >
+                <Ticket className="w-4 h-4" /> Tickets
+              </button>
             </>
           ) : (
             <>
@@ -357,6 +388,14 @@ export const Navbar: React.FC<NavbarProps> = ({
                 }`}
               >
                 <HelpCircle className="w-4 h-4" /> Lost &amp; Found
+              </button>
+              <button
+                onClick={() => setCurrentTab('tickets')}
+                className={`flex flex-col items-center gap-0.5 px-4 py-1 rounded-lg ${
+                  currentTab === 'tickets' ? 'text-teal-700 font-bold' : ''
+                }`}
+              >
+                <Ticket className="w-4 h-4" /> Tickets
               </button>
             </>
           )}

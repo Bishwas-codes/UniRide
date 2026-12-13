@@ -99,10 +99,14 @@ export interface RidePool {
   hostName: string;
   hostGender: 'Female' | 'Male' | 'Other';
   hostPhone: string;
+  hostEmail?: string;
+  isDeleted?: boolean;
+  deletedAt?: string;
+  deletedBy?: string;
   hostRollNo: string;
   hostDepartment: string;
   hostAvatar: string;
-  vehicleType: 'tomtom' | 'auto' | 'cab';
+  vehicleType: 'tomtom' | 'auto' | 'taxi' | 'bike' | 'car' | 'cab';
   vehicleTypeName: string; // e.g. "TomTom E-Rickshaw (7-Seater)"
   origin: string;
   destination: string;
@@ -130,6 +134,7 @@ export interface RidePool {
 }
 
 export interface DriverReview {
+  studentId?: string;
   id: string;
   studentName: string;
   studentRollNo: string;
@@ -145,7 +150,8 @@ export interface Driver {
   photo: string;
   vehicleNumber: string; // e.g. UP-65-TT-1042
   vehicleColor: string;
-  vehicleType: 'tomtom' | 'auto';
+  vehicleType: 'tomtom' | 'auto' | 'taxi' | 'bike' | 'car';
+  maxCapacity?: number;
   standbyZone: string; // e.g. "Stands near Gate 2 & Station"
   currentStatus: 'AVAILABLE' | 'BUSY' | 'OFFLINE';
   verifiedByProctor: boolean;
@@ -154,9 +160,10 @@ export interface Driver {
   universityName?: string;
   licenseData?: string;
   licenseFileName?: string;
-  rating: number;
+  rating: number | null;
   totalTrips: number;
-  experienceYears: number;
+  experienceYears?: number;
+  reportedExperienceYears?: number | null;
   upiId?: string;
   reviews: DriverReview[];
 }
@@ -168,6 +175,8 @@ export interface LostItemReport {
   vehicleNumber?: string;
   driverName?: string;
   rideRoute?: string;
+  reportType?: 'LOST' | 'FOUND';
+  photoData?: string;
   dateLost: string;
   description: string;
   rewardOffered?: string;
@@ -203,4 +212,22 @@ export interface FareCalculationResult {
     fare: number;
   }[];
   savingsVsSolo: number;
+}
+
+export interface TicketListing {
+  id: string;
+  universityId?: string;
+  sellerId: string;
+  sellerName: string;
+  contactPhone: string;
+  title: string;
+  category: 'Bus' | 'Train' | 'Flight' | 'Event' | 'Other';
+  routeOrVenue?: string;
+  validDate: string;
+  originalPrice: number;
+  offeredPrice: number;
+  quantity: number;
+  description: string;
+  status: 'AVAILABLE' | 'SOLD';
+  createdAt: string;
 }

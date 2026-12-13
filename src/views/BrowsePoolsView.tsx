@@ -94,64 +94,19 @@ export const BrowsePoolsView: React.FC<BrowsePoolsViewProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Hero Banner with Live Campus Stats */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-700 via-teal-800 to-slate-900 text-white p-6 sm:p-8 shadow-xl">
-        <div className="absolute -right-10 -bottom-10 w-64 h-64 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute right-12 top-6 hidden lg:block opacity-20">
-          <svg className="w-44 h-44 fill-current text-emerald-300" viewBox="0 0 24 24">
-            <path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.85 7h10.29l1.04 3H5.81l1.04-3zM19 17H5v-4.66l.12-.34h13.77l.11.34V17z" />
-            <circle cx="7.5" cy="14.5" r="1.5" />
-            <circle cx="16.5" cy="14.5" r="1.5" />
-          </svg>
-        </div>
-
-        <div className="relative z-10 max-w-2xl">
-          <div className="inline-flex items-center gap-2 bg-emerald-500/20 backdrop-blur-md border border-emerald-400/30 text-emerald-200 text-xs font-bold px-3 py-1 rounded-full mb-3">
-            <Sparkles className="w-3.5 h-3.5 text-emerald-300" />
-            <span>Campus Rickshaw Pooling & Fare Split</span>
-          </div>
-
-          <h1 className="text-2xl sm:text-4xl font-black tracking-tight leading-tight">
-            Share TomToms, Split Fares, Ride Safe Together.
-          </h1>
-          <p className="text-xs sm:text-sm text-emerald-100/90 mt-2 leading-relaxed">
-            Never travel alone or overpay for auto-rickshaws. Find student co-riders heading to the railway station, airport, exam halls, and city checkpoints.
-          </p>
-
-          {/* Quick Metrics Strip */}
-          <div className="grid grid-cols-3 gap-3 sm:gap-4 mt-6 pt-6 border-t border-white/10">
-            <div>
-              <span className="text-[10px] text-emerald-200 uppercase font-bold tracking-wider block">
-                Open Pools
-              </span>
-              <span className="text-xl sm:text-2xl font-black text-white">
-                {activePoolsCount}
-              </span>
-            </div>
-
-            <div>
-              <span className="text-[10px] text-emerald-200 uppercase font-bold tracking-wider block">
-                Empty Seats
-              </span>
-              <span className="text-xl sm:text-2xl font-black text-emerald-300">
-                {totalOpenSeats} seats
-              </span>
-            </div>
-
-            <div>
-              <span className="text-[10px] text-emerald-200 uppercase font-bold tracking-wider block">
-                Verified Drivers
-              </span>
-              <span className="text-xl sm:text-2xl font-black text-teal-200">
-                {availableDriversCount} on stand
-              </span>
-            </div>
+      <section className="board">
+        <div>
+          <h1>Find a ride</h1>
+          <div className="counts">
+            <span><b>{activePoolsCount}</b> open pools</span>
+            <span><b>{totalOpenSeats}</b> seats left</span>
+            <span><b>{availableDriversCount}</b> drivers on stand</span>
           </div>
         </div>
-      </div>
-
+        <img src="/campus.svg" alt="" />
+      </section>
       {/* Filter and Search Bar */}
-      <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4">
+      <div className="bg-white p-4 sm:p-5 rounded-xl border border-slate-200 shadow-xs space-y-4">
         {/* Search Input & Action */}
         <div className="flex flex-col sm:flex-row gap-3">
           <div className="relative flex-1">
@@ -264,7 +219,7 @@ export const BrowsePoolsView: React.FC<BrowsePoolsViewProps> = ({
         </div>
 
         {filteredPools.length === 0 ? (
-          <div className="bg-white rounded-3xl p-12 text-center border border-slate-200 space-y-3">
+          <div className="bg-white rounded-xl p-12 text-center border border-slate-200 space-y-3">
             <div className="w-16 h-16 rounded-full bg-slate-100 text-slate-400 mx-auto flex items-center justify-center text-2xl">
               🛺
             </div>
@@ -295,7 +250,7 @@ export const BrowsePoolsView: React.FC<BrowsePoolsViewProps> = ({
               return (
                 <div
                   key={pool.id}
-                  className={`bg-white rounded-3xl border transition-all duration-200 hover:shadow-lg flex flex-col justify-between overflow-hidden ${
+                  className={`bg-white rounded-xl border transition-all duration-200 hover:shadow-lg flex flex-col justify-between overflow-hidden ${
                     pool.isWomenOnly
                       ? 'border-pink-200 hover:border-pink-400'
                       : 'border-slate-200/90 hover:border-emerald-300'
@@ -428,7 +383,7 @@ export const BrowsePoolsView: React.FC<BrowsePoolsViewProps> = ({
                   <div className="bg-slate-50 p-4 border-t border-slate-200/70 flex items-center justify-between gap-3">
                     <div>
                       <div className="flex items-baseline gap-1">
-                        <span className="text-xl font-black text-emerald-700">
+                        <span className="text-xl font-bold text-emerald-700">
                           ₹{pool.estimatedFarePerSeat}
                         </span>
                         <span className="text-[10px] text-slate-500 font-medium">/ seat</span>

@@ -59,7 +59,7 @@ export const InstallAppBanner: React.FC<{ compact?: boolean }> = ({ compact = fa
   }
 
   return (
-    <div className="bg-emerald-950/90 border border-emerald-500/30 text-white rounded-2xl p-3 text-xs space-y-2">
+    <div className="bg-emerald-950/90 border border-emerald-500/30 text-white rounded-xl p-3 text-xs space-y-2">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
           <div className="w-8 h-8 rounded-xl bg-emerald-500/20 flex items-center justify-center shrink-0">

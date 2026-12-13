@@ -25,6 +25,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   const { currentUser, updateUserProfile } = useApp();
 
   const [name, setName] = useState(currentUser?.name || "");
+  const [avatarData, setAvatarData] = useState(currentUser?.avatar || "");
   const [phone, setPhone] = useState(currentUser?.phone || "");
   const [department, setDepartment] = useState(currentUser?.department || "");
   const [year, setYear] = useState(currentUser?.year || "");
@@ -45,6 +46,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
     e.preventDefault();
     updateUserProfile({
       name,
+      ...(avatarData ? { avatar: avatarData } : {}),
       phone,
       department,
       year,
@@ -66,8 +68,8 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto">
-      <div className="bg-white rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden border border-slate-100 my-8 animate-in fade-in zoom-in-95 duration-200">
-        <div className="bg-gradient-to-r from-emerald-600 to-teal-700 p-5 text-white relative">
+      <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg overflow-hidden border border-slate-100 my-8 animate-in fade-in zoom-in-95 duration-200">
+        <div className="bg-emerald-900 p-5 text-white relative">
           <button
             onClick={onClose}
             className="absolute top-4 right-4 text-white/80 hover:text-white bg-white/10 p-1.5 rounded-full"
@@ -84,6 +86,32 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                 Verified Campus Domain
               </span>
             )}
+          </div>
+          <div className="flex items-center gap-3 mb-3">
+            <img
+              src={avatarData || currentUser?.avatar}
+              alt={currentUser?.name}
+              className="w-14 h-14 rounded-2xl object-cover border-2 border-white/40 bg-white/10"
+            />
+            <label className="px-3 py-1.5 rounded-xl bg-white/20 hover:bg-white/30 text-xs font-bold cursor-pointer transition-colors">
+              Change Photo
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={e => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  if (file.size > 3 * 1024 * 1024) {
+                    alert("Profile photo must be under 3 MB.");
+                    return;
+                  }
+                  const reader = new FileReader();
+                  reader.onload = () => setAvatarData(String(reader.result || ""));
+                  reader.readAsDataURL(file);
+                }}
+              />
+            </label>
           </div>
           <h3 className="text-xl font-black">{currentUser?.name}</h3>
           <p className="text-xs text-emerald-100">
@@ -194,7 +222,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
           </div>
 
           {/* Emergency Contact */}
-          <div className="p-3.5 bg-rose-50/60 rounded-2xl border border-rose-200/80 space-y-3">
+          <div className="p-3.5 bg-rose-50/60 rounded-xl border border-rose-200/80 space-y-3">
             <h4 className="text-xs font-bold text-rose-900 uppercase tracking-wider flex items-center gap-1.5">
               <HeartHandshake className="w-3.5 h-3.5 text-rose-600" />
               Emergency & Campus Safety Contact

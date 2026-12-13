@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 330" fill="#153e35">
+<defs>
+<g id="tree"><path d="M0 0Q-50 0-31-50Q-24-99 0-104Q25-100 33-49Q49 0 0 0" fill="#80a58b"/><path d="M0 24V-71M0-15l18-22M0-37l-15-16" stroke="#153e35" stroke-width="4"/></g>
+<g id="wheel"><circle r="32"/><circle r="17" fill="#faf4df"/><circle r="9"/></g>
+<path id="window" d="M0 0v-21a8 8 0 0 1 16 0V0Z"/>
+</defs>
+<circle cx="425" cy="102" r="79" fill="#ffb627"/>
+<path d="M4 209Q98 80 198 154Q295 59 406 149Q515 112 598 205V244H4" fill="#bbceac"/>
+<path d="M88 67q12-5 22 5q5-13 19-14m50-28q11-4 18 6q8-12 19-10m100 22q9-4 18 4q5-10 16-10" fill="none" stroke="#153e35" stroke-width="4"/>
+<path d="M283 225V130h87V90l32-23 33 23v40h100v95" fill="#fffae8"/>
+<path d="M270 132l20-17h80v17m65 0v-17h90l22 17M358 96l44-36 46 36Z"/>
+<circle cx="402" cy="114" r="11" fill="none" stroke="#153e35" stroke-width="3"/>
+<path d="M402 106v8l6 3" fill="none" stroke="#153e35" stroke-width="2"/>
+<use href="#window" x="454" y="173"/><use href="#window" x="480" y="173"/><use href="#window" x="506" y="173"/>
+<path d="M385 222v-64a17 17 0 0 1 34 0v64M280 181h255v5H280"/>
+<use href="#tree" x="70" y="197"/><use href="#tree" transform="translate(129 194) scale(1.25)"/><use href="#tree" x="541" y="209"/>
+<path d="M16 229h565M52 286h486m-417 18h71m202 0h68" stroke="#153e35" stroke-width="4"/>
+<g stroke="#153e35" stroke-width="7" stroke-linejoin="round">
+<path d="M138 243V114q0-29 31-29h177q27 0 38 22l38 79 12 52-81 12H145Z" fill="#ffb627"/>
+<path d="M139 121V106q0-25 36-25h172q26 0 35 24l4 16Z"/>
+<path d="M149 132h39v53h-39zm57 0h77v91h-77zm94 0h43l22 91h-65zm58 0h27l26 53h-39Z" fill="#fff7df"/>
+<path d="M209 145h12l6 38h34v11h-52m94-42h9l6 32h18v10h-33"/>
+<path d="M137 201h61v31h175l-8-31h57l10 41-97 14H138Z" fill="#26775b"/>
+<path d="M349 247q41-54 95-18l10 18Z" fill="#ffb627"/>
+<path d="M153 98h194" stroke="#fff7df" stroke-width="3"/>
+</g>
+<use href="#wheel" x="193" y="253"/><use href="#wheel" x="404" y="253"/>
+<circle cx="420" cy="202" r="10" fill="#fffae8" stroke="#153e35" stroke-width="5"/>
+<path d="M330 180l24-9m42-14 20-13v-14" stroke="#153e35" stroke-width="6"/><rect x="410" y="121" width="14" height="22" rx="5"/>
+</svg>

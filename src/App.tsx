@@ -8,6 +8,7 @@ import { DriverDirectoryView } from './views/DriverDirectoryView';
 import { DriverDashboardView } from './views/DriverDashboardView';
 import { SmartFareCalculatorView } from './views/SmartFareCalculatorView';
 import { LostAndFoundView } from './views/LostAndFoundView';
+import { SellTicketsView } from './views/SellTicketsView';
 import { AdminDashboardView } from './views/AdminDashboardView';
 import { CreateRideModal } from './components/CreateRideModal';
 import { RideDetailsModal } from './components/RideDetailsModal';
@@ -109,7 +110,7 @@ export const App: React.FC = () => {
 
         {!isAdmin && isDriver && (
           <>
-            {currentTab === 'lostfound' ? <LostAndFoundView /> : <DriverDashboardView />}
+            {currentTab === 'lostfound' ? <LostAndFoundView /> : currentTab === 'tickets' ? <SellTicketsView /> : <DriverDashboardView />}
           </>
         )}
 
@@ -130,6 +131,7 @@ export const App: React.FC = () => {
             )}
             {currentTab === 'calculator' && <SmartFareCalculatorView />}
             {currentTab === 'lostfound' && <LostAndFoundView />}
+            {currentTab === 'tickets' && <SellTicketsView />}
           </>
         )}
       </main>
@@ -165,7 +167,7 @@ export const App: React.FC = () => {
             }}
           />
 
-          <DriverReviewModal
+          <DriverReviewModal key={selectedDriverForReview?.id ?? "closed"}
             driver={selectedDriverForReview}
             isOpen={!!selectedDriverForReview}
             onClose={() => setSelectedDriverForReview(null)}

@@ -70,6 +70,12 @@ export function initSchema() {
       data_json TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS tickets (
+      id TEXT PRIMARY KEY,
+      data_json TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS lost_items (
       id TEXT PRIMARY KEY,
       data_json TEXT NOT NULL,

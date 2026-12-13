@@ -28,7 +28,8 @@ export const DriverDirectoryView: React.FC<DriverDirectoryViewProps> = ({
   onRateDriver,
   onRegisterDriver
 }) => {
-  const { drivers, updateDriverStatus, currentUser } = useApp();
+  const { drivers, checkpoints, updateDriverStatus, currentUser } = useApp();
+  const [enlargedPhoto, setEnlargedPhoto] = useState<{ src: string; name: string } | null>(null);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedStandby, setSelectedStandby] = useState('ALL');
@@ -64,18 +65,10 @@ export const DriverDirectoryView: React.FC<DriverDirectoryViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Top Header Card */}
-      <div className="bg-gradient-to-r from-teal-700 via-emerald-800 to-slate-900 rounded-3xl p-6 sm:p-8 text-white shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+      <div className="bg-emerald-900 rounded-xl p-6 sm:p-8 text-white shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div>
-          <div className="inline-flex items-center gap-1.5 bg-white/10 px-3 py-1 rounded-full text-xs font-bold text-emerald-200 mb-2">
-            <Shield className="w-3.5 h-3.5 text-emerald-300" />
-            Verified Campus TomTom & Auto Directory
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-black">
-            Campus Drivers & Standby Rickshaws
-          </h1>
-          <p className="text-xs sm:text-sm text-emerald-100/90 mt-1 max-w-xl">
-            Contact verified regular drivers directly via phone or WhatsApp without saving their numbers. Check live stand status and student star ratings!
-          </p>
+          <h1>Campus drivers</h1>
+          <p className="text-sm mt-2">Check who’s at the stand, then call or message a driver.</p>
         </div>
 
         <button
@@ -88,7 +81,7 @@ export const DriverDirectoryView: React.FC<DriverDirectoryViewProps> = ({
       </div>
 
       {/* Filter and Search Bar */}
-      <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs space-y-3">
+      <div className="bg-white p-4 sm:p-5 rounded-xl border border-slate-200 shadow-xs space-y-3">
         <div className="flex flex-col sm:flex-row gap-3">
           <div className="relative flex-1">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
@@ -132,10 +125,7 @@ export const DriverDirectoryView: React.FC<DriverDirectoryViewProps> = ({
           </span>
           {[
             { id: 'ALL', label: 'All Stands' },
-            { id: 'Gate 1', label: '📍 Gate 1 Stand' },
-            { id: 'Gate 2', label: '📍 Gate 2 / Metro' },
-            { id: 'Library', label: '📚 Central Library' },
-            { id: 'Hostel', label: '🏢 Hostel Circle' }
+            ...checkpoints.map(cp => ({ id: cp.name, label: `📍 ${cp.name}` }))
           ].map(stand => (
             <button
               key={stand.id}
@@ -186,7 +176,7 @@ export const DriverDirectoryView: React.FC<DriverDirectoryViewProps> = ({
           return (
             <div
               key={driver.id}
-              className="bg-white rounded-3xl border border-slate-200/90 shadow-xs hover:shadow-md transition-all p-5 flex flex-col justify-between"
+              className="bg-white rounded-xl border border-slate-200/90 shadow-xs hover:shadow-md transition-all p-5 flex flex-col justify-between"
             >
               <div>
                 {/* Driver Top Row */}
@@ -195,7 +185,9 @@ export const DriverDirectoryView: React.FC<DriverDirectoryViewProps> = ({
                     <img
                       src={driver.photo}
                       alt={driver.name}
-                      className="w-12 h-12 rounded-2xl object-cover ring-2 ring-emerald-500/80 shadow-xs"
+                      onClick={() => setEnlargedPhoto({ src: driver.photo, name: driver.name })}
+                      title="Click to enlarge photo"
+                      className="w-12 h-12 rounded-xl object-cover ring-2 ring-emerald-500/80 shadow-xs cursor-pointer hover:scale-105 transition-transform"
                     />
                     <div>
                       <div className="flex items-center gap-1.5">
@@ -214,7 +206,7 @@ export const DriverDirectoryView: React.FC<DriverDirectoryViewProps> = ({
                           {driver.vehicleNumber}
                         </span>
                         <span>•</span>
-                        <span>{driver.vehicleType === 'tomtom' ? '7-Seater TomTom' : '4-Seater Auto'}</span>
+                        <span>{driver.maxCapacity ? `${driver.maxCapacity}-Seater ` : ''}{driver.vehicleType.toUpperCase()}</span>
                       </div>
                     </div>
                   </div>
@@ -229,7 +221,7 @@ export const DriverDirectoryView: React.FC<DriverDirectoryViewProps> = ({
                 </div>
 
                 {/* Details */}
-                <div className="space-y-1.5 text-xs text-slate-600 my-3 bg-slate-50 p-3 rounded-2xl border border-slate-100">
+                <div className="space-y-1.5 text-xs text-slate-600 my-3 bg-slate-50 p-3 rounded-xl border border-slate-100">
                   <div className="flex items-center gap-2">
                     <MapPin className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                     <span>
@@ -259,33 +251,37 @@ export const DriverDirectoryView: React.FC<DriverDirectoryViewProps> = ({
                     </span>
                   </div>
                   <div className="flex items-center justify-between pt-1 border-t border-slate-200/60 text-[11px] text-slate-500">
-                    <span>Experience: {driver.experienceYears} Years</span>
-                    <span>Total Campus Trips: {driver.totalTrips}+</span>
+                    <span>Experience: {driver.reportedExperienceYears == null ? 'Not provided' : driver.reportedExperienceYears + (driver.reportedExperienceYears === 1 ? ' year' : ' years')}</span>
+                    <span>Total Campus Trips: {driver.totalTrips}</span>
                   </div>
                 </div>
 
                 {/* Ratings & Recent Review */}
-                <div className="flex items-center justify-between text-xs mb-3">
+                <div className="flex flex-wrap gap-2 items-center justify-between text-xs mb-3">
                   <div className="flex items-center gap-1.5">
                     <div className="flex items-center gap-1 bg-amber-50 text-amber-900 border border-amber-200 px-2 py-0.5 rounded-lg font-bold">
                       <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
-                      <span>{driver.rating}</span>
+                      <span>{driver.reviews.length ? driver.rating + ' / 5' : 'Not rated yet'}</span>
                     </div>
                     <span className="text-[11px] text-slate-500">
-                      ({driver.reviews.length} student reviews)
+                      {driver.reviews.length > 0 && driver.reviews.length + (driver.reviews.length === 1 ? ' rating' : ' ratings')}
                     </span>
                   </div>
 
                   <button
-                    onClick={() => onRateDriver(driver)}
-                    className="text-xs font-bold text-emerald-700 hover:text-emerald-800 hover:underline"
+                    onClick={() => {
+                      if (driver.reviews.some(r => r.studentId === currentUser?.id || (r.studentRollNo && r.studentRollNo === currentUser?.rollNo))) return;
+                      onRateDriver(driver);
+                    }}
+                    disabled={driver.reviews.some(r => r.studentId === currentUser?.id || (r.studentRollNo && r.studentRollNo === currentUser?.rollNo))}
+                    className="text-sm font-bold text-white bg-emerald-700 hover:bg-emerald-800 px-3 py-2 rounded-lg"
                   >
-                    + Add Student Review
+                    {driver.reviews.some(r=>r.studentId===currentUser?.id) ? 'Edit rating' : ''}
                   </button>
                 </div>
 
                 {/* Sample latest review */}
-                {driver.reviews.length > 0 && (
+                {driver.reviews[0]?.comment && (
                   <p className="text-[11px] text-slate-500 italic bg-white p-2 rounded-xl border border-slate-100 line-clamp-1">
                     "{driver.reviews[0].comment}" — {driver.reviews[0].studentName}
                   </p>
@@ -337,6 +333,34 @@ export const DriverDirectoryView: React.FC<DriverDirectoryViewProps> = ({
           );
         })}
       </div>
+
+      {enlargedPhoto && (
+        <div
+          onClick={() => setEnlargedPhoto(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4"
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            className="bg-white rounded-3xl p-4 max-w-sm w-full shadow-2xl space-y-3 text-center"
+          >
+            <img
+              src={enlargedPhoto.src}
+              alt={enlargedPhoto.name}
+              className="w-full max-h-80 object-contain rounded-2xl bg-slate-100"
+            />
+            <div className="flex items-center justify-between px-1">
+              <span className="font-bold text-sm text-slate-900">{enlargedPhoto.name}</span>
+              <button
+                type="button"
+                onClick={() => setEnlargedPhoto(null)}
+                className="px-3 py-1 bg-slate-900 text-white text-xs font-bold rounded-xl"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

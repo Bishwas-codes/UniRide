@@ -10,7 +10,8 @@ import {
   JoinRequest,
   ChatMessage,
   UserRole,
-  University
+  University,
+  TicketListing
 } from '../types';
 
 export interface RegisterPayload {
@@ -25,9 +26,11 @@ export interface RegisterPayload {
   year?: string;
   gender?: 'Female' | 'Male' | 'Other';
   hostel?: string;
+  reportedExperienceYears?: number;
   vehicleNumber?: string;
   vehicleColor?: string;
-  vehicleType?: 'tomtom' | 'auto';
+  vehicleType?: 'tomtom' | 'auto' | 'taxi' | 'bike' | 'car';
+  maxCapacity?: number;
   standbyZone?: string;
   licenseData?: string;
   licenseFileName?: string;
@@ -40,6 +43,7 @@ interface AppContextType {
   ridePools: RidePool[];
   drivers: Driver[];
   lostItems: LostItemReport[];
+  tickets: TicketListing[];
   notifications: NotificationItem[];
   checkpoints: Checkpoint[];
   allowedDomains: string[];
@@ -57,7 +61,7 @@ interface AppContextType {
   registerAccount: (
     data: RegisterPayload
   ) => Promise<{ success: boolean; error?: string; pendingVerification?: boolean; message?: string }>;
-  requestOtp: (email: string, expectedRole: "student" | "driver", universityId: string, purpose?: "login" | "reset") => Promise<{ success: boolean; error?: string; pendingVerification?: boolean }>;
+  requestOtp: (phone: string, expectedRole: "student" | "driver", universityId: string, purpose?: "login" | "reset") => Promise<{ success: boolean; error?: string; pendingVerification?: boolean }>;
   loginWithOtp: (email: string, otp: string, expectedRole: "student" | "driver", universityId: string) => Promise<{ success: boolean; error?: string; pendingVerification?: boolean }>;
   resetPasswordWithOtp: (email: string, otp: string, newPassword: string, expectedRole: "student" | "driver", universityId: string) => Promise<{ success: boolean; error?: string; message?: string }>;
   updateDriverLocation: (driverId: string, coords: { lat: number; lng: number } | null) => Promise<void>;
@@ -83,7 +87,7 @@ interface AppContextType {
     departureDate: string;
     departureTime: string;
     poolCategory: RidePool['poolCategory'];
-    vehicleType: 'tomtom' | 'auto' | 'cab';
+    vehicleType: 'tomtom' | 'auto' | 'taxi' | 'bike' | 'car' | 'cab';
     totalCapacity: number;
     totalEstimatedFare: number;
     isWomenOnly: boolean;
@@ -104,7 +108,8 @@ interface AppContextType {
   // Driver Actions
   updateDriverStatus: (driverId: string, status: 'AVAILABLE' | 'BUSY' | 'OFFLINE', standbyZone?: string) => void;
   toggleDriverProctorVerification: (driverId: string) => void;
-  addDriverReview: (driverId: string, rating: number, comment: string) => void;
+  addDriverReview: (driverId: string, rating: number, comment: string) => Promise<void>;
+  saveExperience: (years: number) => Promise<void>;
   registerNewDriver: (driverData: {
     name: string;
     phone: string;
@@ -117,6 +122,9 @@ interface AppContextType {
   // Lost & Found Actions
   reportLostItem: (itemData: Omit<LostItemReport, 'id' | 'createdAt' | 'status' | 'reporterId' | 'contactName'>) => void;
   toggleLostItemStatus: (itemId: string) => void;
+  postTicket: (data: Omit<TicketListing, "id" | "sellerId" | "sellerName" | "status" | "createdAt">) => Promise<{ success: boolean; error?: string }>;
+  toggleTicketStatus: (ticketId: string) => void;
+  deleteTicket: (ticketId: string) => void;
 
   // Notification Actions
   markNotificationAsRead: (notifId: string) => void;
@@ -140,6 +148,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [ridePools, setRidePools] = useState<RidePool[]>([]);
   const [drivers, setDrivers] = useState<Driver[]>([]);
   const [lostItems, setLostItems] = useState<LostItemReport[]>([]);
+  const [tickets, setTickets] = useState<TicketListing[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [checkpoints, setCheckpoints] = useState<Checkpoint[]>([]);
   const [allowedDomains, setAllowedDomains] = useState<string[]>(['@tezu.ac.in']);
@@ -172,6 +181,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (Array.isArray(data.pools)) setRidePools(data.pools);
       if (Array.isArray(data.drivers)) setDrivers(data.drivers);
       if (Array.isArray(data.lostItems)) setLostItems(data.lostItems);
+      if (Array.isArray(data.tickets)) setTickets(data.tickets);
       if (Array.isArray(data.notifications)) setNotifications(data.notifications);
       if (Array.isArray(data.allowedDomains)) setAllowedDomains(data.allowedDomains);
     } catch {
@@ -526,7 +536,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     departureDate: string;
     departureTime: string;
     poolCategory: RidePool['poolCategory'];
-    vehicleType: 'tomtom' | 'auto' | 'cab';
+    vehicleType: 'tomtom' | 'auto' | 'taxi' | 'bike' | 'car' | 'cab';
     totalCapacity: number;
     totalEstimatedFare: number;
     isWomenOnly: boolean;
@@ -538,10 +548,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }): string => {
     if (!currentUser) return '';
     const newId = `pool-${Date.now()}`;
-    const vehicleNames = {
-      tomtom: 'TomTom E-Rickshaw (7-Seater)',
-      auto: 'Auto-Rickshaw (3-4 Seater)',
-      cab: 'Campus Shared Cab (4-Seater)'
+    const vehicleNames: Record<string, string> = {
+      tomtom: 'TomTom E-Rickshaw',
+      auto: 'Auto-Rickshaw',
+      taxi: 'Taxi',
+      bike: 'Bike',
+      car: 'Car',
+      cab: 'Campus Shared Cab'
     };
 
     const newPool: RidePool = {
@@ -859,32 +872,48 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       .catch(() => {});
   };
 
-  const addDriverReview = (driverId: string, rating: number, comment: string) => {
-    if (!currentUser) return;
-    setDrivers(prev =>
-      prev.map(d => {
-        if (d.id !== driverId) return d;
-        const newReview = {
-          id: `rev-${Date.now()}`,
-          studentName: currentUser.name,
-          studentRollNo: currentUser.rollNo,
-          rating,
-          comment,
-          date: new Date().toISOString().split('T')[0]
-        };
-        const updatedReviews = [newReview, ...d.reviews];
-        const avg = updatedReviews.reduce((sum, r) => sum + r.rating, 0) / updatedReviews.length;
-        return { ...d, rating: Number(avg.toFixed(1)), reviews: updatedReviews };
-      })
-    );
-    fetch(`/api/drivers/${driverId}/reviews`, {
-      method: 'POST',
-      headers: apiHeaders(),
-      body: JSON.stringify({ rating, comment }),
-    }).catch(() => {});
+  const saveDriverData = async (url: string, method: string, body: object) => {
+    const res = await fetch(url, {method, headers: apiHeaders(), body: JSON.stringify(body)});
+    const result = await res.json();
+    if (!res.ok || !result.success) throw new Error(result.error || 'Could not save. Try again.');
+    setDrivers(prev => prev.map(d => d.id === result.driver.id ? result.driver : d));
   };
+  const saveExperience = (years: number) => saveDriverData('/api/driver/experience','PATCH',{years});
+  const addDriverReview = (id: string, rating: number, comment: string) =>
+    saveDriverData(`/api/drivers/${id}/reviews`,'POST',{rating,comment});
 
   const registerNewDriver = () => {};
+
+
+  const postTicket = async (
+    data: Omit<TicketListing, "id" | "sellerId" | "sellerName" | "status" | "createdAt">
+  ): Promise<{ success: boolean; error?: string }> => {
+    try {
+      const res = await fetch("/api/tickets", {
+        method: "POST",
+        headers: apiHeaders(),
+        body: JSON.stringify(data),
+      });
+      const result = await res.json();
+      if (!res.ok || !result.success) return { success: false, error: result.error || "Failed to post ticket." };
+      await fetchBootstrap();
+      return { success: true };
+    } catch {
+      return { success: false, error: "Unable to reach server." };
+    }
+  };
+
+  const toggleTicketStatus = (ticketId: string) => {
+    setTickets(prev =>
+      prev.map(t => (t.id === ticketId ? { ...t, status: t.status === "AVAILABLE" ? "SOLD" : "AVAILABLE" } : t))
+    );
+    fetch(`/api/tickets/${ticketId}/toggle`, { method: "PATCH", headers: apiHeaders() }).catch(() => {});
+  };
+
+  const deleteTicket = (ticketId: string) => {
+    setTickets(prev => prev.filter(t => t.id !== ticketId));
+    fetch(`/api/tickets/${ticketId}`, { method: "DELETE", headers: apiHeaders() }).catch(() => {});
+  };
 
   const reportLostItem = (
     itemData: Omit<LostItemReport, 'id' | 'createdAt' | 'status' | 'reporterId' | 'contactName'>
@@ -963,6 +992,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ridePools,
         drivers,
         lostItems,
+        tickets,
         notifications: userNotifications,
         checkpoints,
         allowedDomains,
@@ -996,10 +1026,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         deleteRidePool,
         updateDriverStatus,
         toggleDriverProctorVerification,
-        addDriverReview,
+        addDriverReview, saveExperience,
         registerNewDriver,
         reportLostItem,
         toggleLostItemStatus,
+        postTicket,
+        toggleTicketStatus,
+        deleteTicket,
         markNotificationAsRead,
         markAllNotificationsAsRead,
         clearNotification

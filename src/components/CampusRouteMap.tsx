@@ -60,7 +60,7 @@ export const CampusRouteMap: React.FC<CampusRouteMapProps> = ({
     .join(' ');
 
   return (
-    <div className="bg-slate-900 rounded-2xl p-4 text-white border border-slate-800 shadow-inner">
+    <div className="bg-slate-900 rounded-xl p-4 text-white border border-slate-800 shadow-inner">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
         <div className="flex items-center gap-2">
           <Route className="w-4 h-4 text-emerald-400" />

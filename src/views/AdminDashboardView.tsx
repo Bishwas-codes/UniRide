@@ -146,13 +146,13 @@ export const AdminDashboardView: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Admin Header Banner */}
-      <div className="bg-gradient-to-r from-purple-900 via-indigo-900 to-slate-900 rounded-3xl p-6 sm:p-8 text-white shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+      <div className="bg-emerald-900 rounded-xl p-6 sm:p-8 text-white shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div>
           <div className="inline-flex items-center gap-1.5 bg-purple-400/20 text-purple-200 border border-purple-400/30 px-3 py-1 rounded-full text-xs font-bold mb-2">
             <Shield className="w-3.5 h-3.5 text-purple-300" />
             UniRide Admin Website
           </div>
-          <h1 className="text-2xl sm:text-3xl font-black">
+          <h1 className="text-2xl sm:text-3xl font-bold">
             {myUniversity ? myUniversity.name : 'University Admin Control Center'}
           </h1>
           <p className="text-xs sm:text-sm text-purple-100/90 mt-1 max-w-xl">
@@ -161,7 +161,7 @@ export const AdminDashboardView: React.FC = () => {
         </div>
 
         {myUniversity && (
-          <div className="bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 px-4 py-2.5 rounded-2xl text-xs font-bold flex items-center gap-2">
+          <div className="bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2">
             <GraduationCap className="w-4 h-4 text-emerald-300" />
             <span>Sole Admin: {myUniversity.name}</span>
           </div>
@@ -170,7 +170,7 @@ export const AdminDashboardView: React.FC = () => {
 
       {/* University Setup Card (if Admin has not claimed a university yet) */}
       {!myUniversity && (
-        <div className="bg-amber-50 border-2 border-amber-300 rounded-3xl p-6 space-y-4">
+        <div className="bg-amber-50 border-2 border-amber-300 rounded-xl p-6 space-y-4">
           <div className="flex items-start gap-3">
             <GraduationCap className="w-7 h-7 text-amber-700 shrink-0 mt-0.5" />
             <div>
@@ -216,40 +216,40 @@ export const AdminDashboardView: React.FC = () => {
 
       {/* KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
-        <div className="bg-white p-4 rounded-2xl border border-slate-200">
+        <div className="bg-white p-4 rounded-xl border border-slate-200">
           <span className="text-[10px] text-slate-400 uppercase font-bold tracking-wider block">
             Pending Driver Licenses
           </span>
-          <div className="text-2xl font-black text-amber-600 mt-1">{pendingDriversCount}</div>
+          <div className="text-2xl font-bold text-amber-600 mt-1">{pendingDriversCount}</div>
         </div>
-        <div className="bg-white p-4 rounded-2xl border border-slate-200">
+        <div className="bg-white p-4 rounded-xl border border-slate-200">
           <span className="text-[10px] text-slate-400 uppercase font-bold tracking-wider block">
             University Drivers
           </span>
-          <div className="text-2xl font-black text-slate-900 mt-1">{drivers.length}</div>
+          <div className="text-2xl font-bold text-slate-900 mt-1">{drivers.length}</div>
         </div>
-        <div className="bg-white p-4 rounded-2xl border border-slate-200">
+        <div className="bg-white p-4 rounded-xl border border-slate-200">
           <span className="text-[10px] text-slate-400 uppercase font-bold tracking-wider block">
             Hosts / Pillions
           </span>
-          <div className="text-2xl font-black text-slate-900 mt-1">{hostUsers.length}</div>
+          <div className="text-2xl font-bold text-slate-900 mt-1">{hostUsers.length}</div>
         </div>
-        <div className="bg-white p-4 rounded-2xl border border-slate-200">
+        <div className="bg-white p-4 rounded-xl border border-slate-200">
           <span className="text-[10px] text-slate-400 uppercase font-bold tracking-wider block">
             Stop Points
           </span>
-          <div className="text-2xl font-black text-slate-900 mt-1">{checkpoints.length}</div>
+          <div className="text-2xl font-bold text-slate-900 mt-1">{checkpoints.length}</div>
         </div>
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 col-span-2 lg:col-span-1">
+        <div className="bg-white p-4 rounded-xl border border-slate-200 col-span-2 lg:col-span-1">
           <span className="text-[10px] text-emerald-700 uppercase font-bold tracking-wider flex items-center gap-1">
             <Leaf className="w-3 h-3 text-emerald-600" /> CO2 Cut
           </span>
-          <div className="text-2xl font-black text-emerald-600 mt-1">~{estimatedCarbonSavedKg} kg</div>
+          <div className="text-2xl font-bold text-emerald-600 mt-1">~{estimatedCarbonSavedKg} kg</div>
         </div>
       </div>
 
       {/* Tabs */}
-      <div className="flex flex-wrap border-b border-slate-200 bg-white p-1 rounded-2xl gap-1">
+      <div className="flex flex-wrap border-b border-slate-200 bg-white p-1 rounded-xl gap-1">
         {[
           { id: 'drivers', label: `🛺 Drivers & Licenses (${drivers.length})` },
           { id: 'students', label: `🎓 Hosts / Pillions (${hostUsers.length})` },
@@ -274,7 +274,7 @@ export const AdminDashboardView: React.FC = () => {
 
       {/* TAB: Drivers & Driving License Verification */}
       {activeAdminTab === 'drivers' && (
-        <div className="bg-white rounded-3xl p-6 border border-slate-200 space-y-4">
+        <div className="bg-white rounded-xl p-6 border border-slate-200 space-y-4">
           <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
             <Car className="w-4 h-4 text-purple-600" />
             Driver Driving License Verification &amp; Management
@@ -290,7 +290,7 @@ export const AdminDashboardView: React.FC = () => {
               {drivers.map(drv => (
                 <div
                   key={drv.id}
-                  className="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 flex flex-col md:flex-row md:items-center justify-between gap-4"
+                  className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-col md:flex-row md:items-center justify-between gap-4"
                 >
                   <div className="space-y-1">
                     <div className="flex items-center gap-2 flex-wrap">
@@ -359,7 +359,7 @@ export const AdminDashboardView: React.FC = () => {
 
       {/* TAB: Hosts / Pillions */}
       {activeAdminTab === 'students' && (
-        <div className="bg-white rounded-3xl p-6 border border-slate-200 space-y-4">
+        <div className="bg-white rounded-xl p-6 border border-slate-200 space-y-4">
           <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
             <Users className="w-4 h-4 text-purple-600" />
             Hosts &amp; Pillions ({myUniversity?.name || 'Your University'})
@@ -373,7 +373,7 @@ export const AdminDashboardView: React.FC = () => {
               {hostUsers.map(u => (
                 <div
                   key={u.id}
-                  className="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                 >
                   <div>
                     <div className="flex items-center gap-2">
@@ -424,7 +424,7 @@ export const AdminDashboardView: React.FC = () => {
       {/* TAB: Stop Points (Checkpoints) */}
       {activeAdminTab === 'stoppoints' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="bg-white rounded-3xl p-6 border border-slate-200 space-y-4">
+          <div className="bg-white rounded-xl p-6 border border-slate-200 space-y-4">
             <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
               <MapPin className="w-4 h-4 text-emerald-600" />
               Add Stop Point for {myUniversity?.name || 'Your University'}
@@ -493,7 +493,7 @@ export const AdminDashboardView: React.FC = () => {
             </form>
           </div>
 
-          <div className="bg-white rounded-3xl p-6 border border-slate-200 space-y-4">
+          <div className="bg-white rounded-xl p-6 border border-slate-200 space-y-4">
             <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
               Configured Stop Points ({checkpoints.length})
             </h3>
@@ -506,7 +506,7 @@ export const AdminDashboardView: React.FC = () => {
                 {checkpoints.map(cp => (
                   <div
                     key={cp.id}
-                    className="p-3 rounded-2xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-3"
+                    className="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-3"
                   >
                     <div>
                       <div className="font-bold text-sm text-slate-900">{cp.name}</div>
@@ -533,9 +533,9 @@ export const AdminDashboardView: React.FC = () => {
 
       {/* TAB: Pool Moderation */}
       {activeAdminTab === 'moderation' && (
-        <div className="bg-white rounded-3xl p-6 border border-slate-200 space-y-4">
+        <div className="bg-white rounded-xl p-6 border border-slate-200 space-y-4">
           <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
-            Ride Pool Moderation ({ridePools.length})
+            Ride Pool History & Security Log ({ridePools.length})
           </h3>
           {ridePools.length === 0 ? (
             <p className="text-xs text-slate-400 py-6 text-center">No active ride pools in your university.</p>
@@ -544,14 +544,24 @@ export const AdminDashboardView: React.FC = () => {
               {ridePools.map(pool => (
                 <div
                   key={pool.id}
-                  className="p-4 rounded-2xl border border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  className="p-4 rounded-xl border border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                 >
-                  <div>
-                    <div className="font-bold text-sm text-slate-900">
-                      {pool.origin} → {pool.destination}
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-bold text-sm text-slate-900">
+                        {pool.origin} → {pool.destination}
+                      </span>
+                      {pool.isDeleted && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-200">
+                          Deleted{pool.deletedBy ? ` by ${pool.deletedBy}` : ""}
+                        </span>
+                      )}
                     </div>
-                    <div className="text-xs text-slate-500">
-                      Host: {pool.hostName} • {formatDatePretty(pool.departureDate)} {formatTimeAmPm(pool.departureTime)} • Status: {pool.status}
+                    <div className="text-xs text-slate-600">
+                      Host: <strong>{pool.hostName}</strong> • Phone: <strong>{pool.hostPhone}</strong> • Email: <strong>{pool.hostEmail || allUsers.find(u => u.id === pool.hostId)?.email || "N/A"}</strong>
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      {formatDatePretty(pool.departureDate)} {formatTimeAmPm(pool.departureTime)} • Status: {pool.status}
                     </div>
                   </div>
                   <button
@@ -570,7 +580,7 @@ export const AdminDashboardView: React.FC = () => {
 
       {/* TAB: Analytics */}
       {activeAdminTab === 'analytics' && (
-        <div className="bg-white rounded-3xl p-6 border border-slate-200 space-y-4">
+        <div className="bg-white rounded-xl p-6 border border-slate-200 space-y-4">
           <h3 className="text-sm font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
             <BarChart3 className="w-4 h-4 text-purple-600" />
             Top Pooling Destinations ({totalRidesHosted} total pools, {activePools} active)
@@ -603,7 +613,7 @@ export const AdminDashboardView: React.FC = () => {
       {/* TAB: Admins & Domains */}
       {activeAdminTab === 'admins' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="bg-white rounded-3xl p-6 border border-slate-200 space-y-4">
+          <div className="bg-white rounded-xl p-6 border border-slate-200 space-y-4">
             <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
               <Shield className="w-4 h-4 text-purple-600" />
               Add New Admin
@@ -664,7 +674,7 @@ export const AdminDashboardView: React.FC = () => {
             </form>
           </div>
 
-          <div className="bg-white rounded-3xl p-6 border border-slate-200 space-y-4">
+          <div className="bg-white rounded-xl p-6 border border-slate-200 space-y-4">
             <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
               Active Admin Accounts ({adminUsers.length})
             </h3>
@@ -672,7 +682,7 @@ export const AdminDashboardView: React.FC = () => {
               {adminUsers.map(adm => (
                 <div
                   key={adm.id}
-                  className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-3"
+                  className="p-3.5 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-3"
                 >
                   <div>
                     <div className="font-bold text-sm text-slate-900">{adm.name}</div>
@@ -689,7 +699,7 @@ export const AdminDashboardView: React.FC = () => {
           </div>
 
           {/* Allowed College Email Domains */}
-          <div className="bg-white rounded-3xl p-6 border border-slate-200 space-y-4 lg:col-span-2">
+          <div className="bg-white rounded-xl p-6 border border-slate-200 space-y-4 lg:col-span-2">
             <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
               <Shield className="w-4 h-4 text-emerald-600" />
               Allowed College Email Domains (Host / Pillion Access)
@@ -732,7 +742,7 @@ export const AdminDashboardView: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => handleRemoveDomain(dom)}
-                      className="text-emerald-600 hover:text-red-600 font-black"
+                      className="text-emerald-600 hover:text-red-600 font-bold"
                     >
                       ×
                     </button>
@@ -747,7 +757,7 @@ export const AdminDashboardView: React.FC = () => {
       {/* Driving License Preview Modal */}
       {previewDriver && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 backdrop-blur-sm p-4">
-          <div className="bg-white rounded-3xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-200">
+          <div className="bg-white rounded-xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-200">
             <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
               <div>
                 <h3 className="font-bold text-sm">Driving License — {previewDriver.name}</h3>

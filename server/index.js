@@ -295,6 +295,7 @@ app.get('/api/bootstrap', (req, res) => {
       pools: [],
       drivers: [],
       lostItems: [],
+      tickets: [],
       notifications: [],
       allowedDomains,
     });
@@ -303,6 +304,7 @@ app.get('/api/bootstrap', (req, res) => {
   const allDrivers = getAllFromTable('drivers');
   const allPools = getAllFromTable('pools', 'ORDER BY created_at DESC');
   const allLost = getAllFromTable('lost_items', 'ORDER BY created_at DESC');
+  const allTickets = getAllFromTable('tickets', 'ORDER BY created_at DESC');
   const notifications = getAllFromTable('notifications', 'ORDER BY timestamp DESC');
 
   if (currentUser.role === 'admin') {
@@ -334,13 +336,14 @@ app.get('/api/bootstrap', (req, res) => {
     users: [],
     universities,
     checkpoints: univId ? checkpoints.filter((c) => c.universityId === univId) : checkpoints,
-    pools: univId ? allPools.filter((p) => p.universityId === univId) : allPools,
+    pools: (univId ? allPools.filter((p) => p.universityId === univId) : allPools).filter((p) => !p.isDeleted),
     drivers: univId
       ? allDrivers
           .filter((d) => d.universityId === univId && d.verifiedByProctor)
           .map((d) => (d.currentStatus === "AVAILABLE" ? d : { ...d, liveLocation: null }))
       : [],
     lostItems: univId ? allLost.filter((l) => !l.universityId || l.universityId === univId) : allLost,
+    tickets: univId ? allTickets.filter((t) => !t.universityId || t.universityId === univId) : allTickets,
     notifications,
     allowedDomains,
   });
@@ -364,6 +367,7 @@ app.post('/api/auth/register', (req, res) => {
     vehicleNumber,
     vehicleColor,
     vehicleType,
+    maxCapacity,
     standbyZone,
     licenseData,
     licenseFileName,
@@ -426,7 +430,8 @@ app.post('/api/auth/register', (req, res) => {
       photo: `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(name)}`,
       vehicleNumber: String(vehicleNumber).trim().toUpperCase(),
       vehicleColor: vehicleColor || 'Green & White Eco',
-      vehicleType: vehicleType === 'auto' ? 'auto' : 'tomtom',
+      vehicleType: ['tomtom', 'auto', 'taxi', 'bike', 'car'].includes(vehicleType) ? vehicleType : 'tomtom',
+      maxCapacity: Number(maxCapacity) > 0 ? Number(maxCapacity) : 4,
       standbyZone: String(standbyZone).trim(),
       currentStatus: 'OFFLINE',
       verifiedByProctor: false,
@@ -672,6 +677,13 @@ app.put('/api/auth/profile', (req, res) => {
   if (!user) return;
   const updated = { ...user, ...(req.body || {}), id: user.id, role: user.role, universityId: user.universityId, universityName: user.universityName };
   db.prepare('UPDATE users SET data_json = ? WHERE id = ?').run(JSON.stringify(updated), user.id);
+  if (user.role === 'driver' && user.driverId && req.body?.avatar) {
+    const drv = getDriverById(user.driverId);
+    if (drv) {
+      drv.photo = req.body.avatar;
+      db.prepare('UPDATE drivers SET data_json = ? WHERE id = ?').run(JSON.stringify(drv), drv.id);
+    }
+  }
   broadcast('users');
   res.json({ success: true, user: updated });
 });
@@ -921,9 +933,12 @@ app.post('/api/pools', (req, res) => {
   const totalCapacity = Number(poolData.totalCapacity) || 7;
   const totalEstimatedFare = Number(poolData.totalEstimatedFare) || 140;
   const vehicleNames = {
-    tomtom: 'TomTom E-Rickshaw (7-Seater)',
-    auto: 'Auto-Rickshaw (3-4 Seater)',
-    cab: 'Campus Shared Cab (4-Seater)',
+    tomtom: 'TomTom E-Rickshaw',
+    auto: 'Auto-Rickshaw',
+    taxi: 'Taxi',
+    bike: 'Bike',
+    car: 'Car',
+    cab: 'Campus Shared Cab',
   };
 
   const newPool = {
@@ -934,6 +949,7 @@ app.post('/api/pools', (req, res) => {
     hostName: currentUser.name,
     hostGender: currentUser.gender,
     hostPhone: currentUser.phone,
+    hostEmail: currentUser.email,
     hostRollNo: currentUser.rollNo,
     hostDepartment: `${currentUser.department}, ${currentUser.year}`,
     hostAvatar: currentUser.avatar,
@@ -1174,7 +1190,13 @@ app.delete('/api/pools/:id', (req, res) => {
       return res.status(403).json({ error: 'You can only moderate pools of your own university.' });
     }
   }
-  db.prepare('DELETE FROM pools WHERE id = ?').run(req.params.id);
+  if (pool) {
+    pool.isDeleted = true;
+    pool.deletedAt = new Date().toISOString();
+    pool.deletedBy = currentUser.role;
+    pool.status = "CANCELLED";
+    savePool(pool);
+  }
   broadcast('pools');
   res.json({ success: true });
 });
@@ -1262,7 +1284,26 @@ app.post("/api/pools/:id/assign-driver", (req, res) => {
   res.json({ success: true, pool });
 });
 
-// ── Drivers Routes ───────────────────────────────────────────────
+// ── Drivers Routes
+
+app.patch("/api/driver/experience", (req, res) => {
+  const currentUser = requireAuth(req, res);
+  if (!currentUser) return;
+  if (currentUser.role !== "driver" || !currentUser.driverId) {
+    return res.status(403).json({ success: false, error: "Driver account required." });
+  }
+  const drv = getDriverById(currentUser.driverId);
+  if (!drv) return res.status(404).json({ success: false, error: "Driver not found." });
+  const years = Number(req.body?.years);
+  if (!Number.isFinite(years) || years < 0 || years > 80) {
+    return res.status(400).json({ success: false, error: "Please enter valid years (0-80)." });
+  }
+  drv.reportedExperienceYears = years;
+  drv.experienceYears = years;
+  db.prepare("UPDATE drivers SET data_json = ? WHERE id = ?").run(JSON.stringify(drv), drv.id);
+  broadcast("drivers");
+  res.json({ success: true, driver: drv });
+});
 app.patch('/api/drivers/:id/status', (req, res) => {
   const currentUser = requireAuth(req, res);
   if (!currentUser) return;
@@ -1324,8 +1365,15 @@ app.post('/api/drivers/:id/reviews', (req, res) => {
   if (!currentUser) return;
   const drv = getDriverById(req.params.id);
   if (!drv) return res.status(404).json({ error: 'Driver not found' });
+  const alreadyRated = drv.reviews.some(
+    (r) => r.studentId === currentUser.id || (r.studentRollNo && r.studentRollNo === currentUser.rollNo)
+  );
+  if (alreadyRated) {
+    return res.status(409).json({ success: false, error: "You have already rated this driver." });
+  }
   const { rating, comment } = req.body || {};
   const newReview = {
+    studentId: currentUser.id,
     id: `rev-${Date.now()}`,
     studentName: currentUser.name,
     studentRollNo: currentUser.rollNo,
@@ -1339,6 +1387,58 @@ app.post('/api/drivers/:id/reviews', (req, res) => {
   db.prepare('UPDATE drivers SET data_json = ? WHERE id = ?').run(JSON.stringify(drv), drv.id);
   broadcast('drivers');
   res.json({ success: true, driver: drv });
+});
+
+
+// ── Sell Tickets Routes ──────────────────────────────────────────
+app.post("/api/tickets", (req, res) => {
+  const currentUser = requireAuth(req, res);
+  if (!currentUser) return;
+  const t = req.body || {};
+  if (!t.title || !t.validDate || !t.offeredPrice) {
+    return res.status(400).json({ success: false, error: "Ticket title, valid date, and offered price are required." });
+  }
+  const newTicket = {
+    id: `tkt-${Date.now()}`,
+    universityId: currentUser.universityId,
+    sellerId: currentUser.id,
+    sellerName: currentUser.name,
+    contactPhone: t.contactPhone || currentUser.phone,
+    title: String(t.title).trim(),
+    category: t.category || "Bus",
+    routeOrVenue: t.routeOrVenue ? String(t.routeOrVenue).trim() : "",
+    validDate: t.validDate,
+    originalPrice: Number(t.originalPrice) || Number(t.offeredPrice),
+    offeredPrice: Number(t.offeredPrice),
+    quantity: Math.max(1, Number(t.quantity) || 1),
+    description: String(t.description || "").trim(),
+    status: "AVAILABLE",
+    createdAt: "Just now",
+  };
+  db.prepare("INSERT INTO tickets (id, data_json, created_at) VALUES (?, ?, ?)")
+    .run(newTicket.id, JSON.stringify(newTicket), new Date().toISOString());
+  broadcast("tickets");
+  res.status(201).json({ success: true, ticket: newTicket });
+});
+
+app.patch("/api/tickets/:id/toggle", (req, res) => {
+  const currentUser = requireAuth(req, res);
+  if (!currentUser) return;
+  const row = db.prepare("SELECT data_json FROM tickets WHERE id = ?").get(req.params.id);
+  if (!row) return res.status(404).json({ error: "Ticket not found" });
+  const t = JSON.parse(row.data_json);
+  t.status = t.status === "AVAILABLE" ? "SOLD" : "AVAILABLE";
+  db.prepare("UPDATE tickets SET data_json = ? WHERE id = ?").run(JSON.stringify(t), t.id);
+  broadcast("tickets");
+  res.json({ success: true, ticket: t });
+});
+
+app.delete("/api/tickets/:id", (req, res) => {
+  const currentUser = requireAuth(req, res);
+  if (!currentUser) return;
+  db.prepare("DELETE FROM tickets WHERE id = ?").run(req.params.id);
+  broadcast("tickets");
+  res.json({ success: true });
 });
 
 // ── Lost & Found Routes ──────────────────────────────────────────

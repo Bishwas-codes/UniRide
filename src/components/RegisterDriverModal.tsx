@@ -54,8 +54,8 @@ export const RegisterDriverModal: React.FC<RegisterDriverModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto">
-      <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden border border-slate-100 animate-in fade-in zoom-in-95 duration-200">
-        <div className="bg-gradient-to-r from-emerald-600 to-teal-700 p-5 text-white relative">
+      <div className="bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden border border-slate-100 animate-in fade-in zoom-in-95 duration-200">
+        <div className="bg-emerald-900 p-5 text-white relative">
           <button
             onClick={onClose}
             className="absolute top-4 right-4 text-white/80 hover:text-white bg-white/10 p-1.5 rounded-full"
@@ -65,7 +65,7 @@ export const RegisterDriverModal: React.FC<RegisterDriverModalProps> = ({
           <span className="text-[10px] font-bold uppercase tracking-wider bg-emerald-400 text-slate-900 px-2 py-0.5 rounded-full">
             Driver Onboarding
           </span>
-          <h3 className="text-xl font-black mt-1">Register Campus Driver</h3>
+          <h3 className="text-xl font-bold mt-1">Register Campus Driver</h3>
           <p className="text-xs text-emerald-100">
             Submit driver & vehicle details for Campus Security / Proctor verification.
           </p>
@@ -73,7 +73,7 @@ export const RegisterDriverModal: React.FC<RegisterDriverModalProps> = ({
 
         <form onSubmit={handleSubmit} className="p-5 space-y-3.5">
           {success ? (
-            <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl text-center space-y-1">
+            <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-center space-y-1">
               <CheckCircle2 className="w-8 h-8 text-emerald-600 mx-auto" />
               <div className="text-sm font-bold text-emerald-900">Driver Registered!</div>
               <p className="text-xs text-emerald-700">

@@ -105,28 +105,11 @@ export const INITIAL_DRIVERS: Driver[] = [
     standbyZone: 'Stands near Gate 1 & Station Road',
     currentStatus: 'AVAILABLE',
     verifiedByProctor: true,
-    rating: 4.9,
+    rating: null,
     totalTrips: 1420,
     experienceYears: 4,
     upiId: 'ramuyadav@upi',
-    reviews: [
-      {
-        id: 'rev-1',
-        studentName: 'Priya Sharma',
-        studentRollNo: '22BCSE104',
-        rating: 5,
-        comment: 'Always punctual for the 6:00 AM Vande Bharat train pool! Very respectful bhaiya.',
-        date: '2026-10-28'
-      },
-      {
-        id: 'rev-2',
-        studentName: 'Rahul Verma',
-        studentRollNo: '23BECE042',
-        rating: 5,
-        comment: 'Safe driving inside campus, never overspeeds near hostel curves.',
-        date: '2026-10-15'
-      }
-    ]
+    reviews: []
   },
   {
     id: 'drv-2',
@@ -139,20 +122,11 @@ export const INITIAL_DRIVERS: Driver[] = [
     standbyZone: 'Stands near Gate 2 & Metro Feeder',
     currentStatus: 'AVAILABLE',
     verifiedByProctor: true,
-    rating: 4.8,
+    rating: null,
     totalTrips: 980,
     experienceYears: 6,
     upiId: 'manojkumar@upi',
-    reviews: [
-      {
-        id: 'rev-3',
-        studentName: 'Ananya Gupta',
-        studentRollNo: '21BARCH015',
-        rating: 5,
-        comment: 'Helped carry my large drafting board and model without extra charge. Very polite!',
-        date: '2026-10-22'
-      }
-    ]
+    reviews: []
   },
   {
     id: 'drv-3',
@@ -165,20 +139,11 @@ export const INITIAL_DRIVERS: Driver[] = [
     standbyZone: 'Girls Hostel Circle & Civil Lines Mall',
     currentStatus: 'BUSY',
     verifiedByProctor: true,
-    rating: 4.7,
+    rating: null,
     totalTrips: 650,
     experienceYears: 2,
     upiId: 'vikram.singh@oksbi',
-    reviews: [
-      {
-        id: 'rev-4',
-        studentName: 'Divya Nair',
-        studentRollNo: '23BME019',
-        rating: 4,
-        comment: 'Good music and clean seat cushions.',
-        date: '2026-10-10'
-      }
-    ]
+    reviews: []
   },
   {
     id: 'drv-4',
@@ -191,20 +156,11 @@ export const INITIAL_DRIVERS: Driver[] = [
     standbyZone: 'Central Library & Food Court Area',
     currentStatus: 'OFFLINE',
     verifiedByProctor: true,
-    rating: 4.95,
+    rating: null,
     totalTrips: 2100,
     experienceYears: 5,
     upiId: 'santosh.tiwari@paytm',
-    reviews: [
-      {
-        id: 'rev-5',
-        studentName: 'Kunal Sen',
-        studentRollNo: '21BCSE090',
-        rating: 5,
-        comment: 'Best driver for midnight library drops. Extremely safe and reliable.',
-        date: '2026-10-30'
-      }
-    ]
+    reviews: []
   }
 ];
 

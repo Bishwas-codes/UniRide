@@ -4,6 +4,7 @@ import { RidePool } from '../types';
 import {
   X,
   MapPin,
+  Phone,
   Calendar,
   Clock,
   Users,
@@ -82,9 +83,9 @@ export const JoinRideModal: React.FC<JoinRideModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto">
-      <div className="bg-white rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden border border-slate-100 my-8 animate-in fade-in zoom-in-95 duration-200">
+      <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg overflow-hidden border border-slate-100 my-8 animate-in fade-in zoom-in-95 duration-200">
         {/* Header */}
-        <div className="bg-gradient-to-r from-emerald-600 to-teal-700 p-5 text-white relative">
+        <div className="bg-emerald-900 p-5 text-white relative">
           <button
             onClick={onClose}
             className="absolute top-4 right-4 text-white/80 hover:text-white bg-white/10 hover:bg-white/20 p-1.5 rounded-full transition-colors"
@@ -101,7 +102,7 @@ export const JoinRideModal: React.FC<JoinRideModalProps> = ({
               </span>
             )}
           </div>
-          <h2 className="text-xl font-black">Request to Join Pool</h2>
+          <h2 className="text-xl font-bold">Request to Join Pool</h2>
           <p className="text-emerald-100 text-xs mt-0.5">
             Host will review your seat request and confirm your spot.
           </p>
@@ -124,7 +125,7 @@ export const JoinRideModal: React.FC<JoinRideModalProps> = ({
           )}
 
           {/* Ride Summary Card */}
-          <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200/80 space-y-2">
+          <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200/80 space-y-2">
             <div className="flex items-center justify-between text-xs">
               <span className="font-bold text-slate-800">{pool.vehicleTypeName}</span>
               <span className="text-emerald-700 font-bold bg-emerald-100/80 px-2 py-0.5 rounded-md text-[11px]">
@@ -155,6 +156,14 @@ export const JoinRideModal: React.FC<JoinRideModalProps> = ({
                   {formatTimeAmPm(pool.departureTime)}
                 </span>
                 <span>Host: {pool.hostName}</span>
+                {pool.hostPhone && (
+                  <a
+                    href={`tel:${pool.hostPhone}`}
+                    className="inline-flex items-center gap-1 text-emerald-700 font-bold hover:underline ml-1"
+                  >
+                    <Phone className="w-3 h-3" /> {pool.hostPhone}
+                  </a>
+                )}
               </div>
             </div>
           </div>

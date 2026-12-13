@@ -15,7 +15,9 @@ import {
 import { formatTimeAmPm, formatDatePretty } from '../utils/fareCalculator';
 
 export const DriverDashboardView: React.FC = () => {
-  const { currentUser, drivers, ridePools, checkpoints, updateDriverStatus, updateDriverLocation, expressInterestInPool } = useApp();
+  const [years,setYears] = useState('');
+  const [notice,setNotice] = useState('');
+  const { saveExperience,currentUser, drivers, ridePools, checkpoints, updateDriverStatus, updateDriverLocation, expressInterestInPool } = useApp();
 
   const myDriver =
     drivers.find(d => d.id === currentUser?.driverId) ||
@@ -113,10 +115,10 @@ export const DriverDashboardView: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Driver Status Card */}
-      <div className="bg-gradient-to-br from-slate-900 via-teal-950 to-slate-900 rounded-3xl p-6 text-white shadow-xl">
+      <div className="bg-emerald-900 rounded-xl p-6 text-white shadow-xl">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
-            <div className="w-14 h-14 rounded-2xl bg-teal-500/20 border border-teal-400/30 flex items-center justify-center shrink-0">
+            <div className="w-14 h-14 rounded-xl bg-teal-500/20 border border-teal-400/30 flex items-center justify-center shrink-0">
               <Car className="w-8 h-8 text-teal-300" />
             </div>
             <div>
@@ -140,7 +142,7 @@ export const DriverDashboardView: React.FC = () => {
 
           {/* 3-State Availability Toggle */}
           {myDriver && (
-            <div className="flex items-center gap-2 bg-slate-800/80 p-1.5 rounded-2xl border border-slate-700">
+            <div className="flex items-center gap-2 bg-slate-800/80 p-1.5 rounded-xl border border-slate-700">
               {(['AVAILABLE', 'BUSY', 'OFFLINE'] as const).map(st => {
                 const active = myDriver.currentStatus === st;
                 const colors =
@@ -244,7 +246,7 @@ export const DriverDashboardView: React.FC = () => {
       </div>
 
       {/* Live Student Ride Pools (NO Host Contact Info — Interested Button Instead) */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+      <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
         <div className="flex items-center justify-between mb-4">
           <div>
             <h2 className="text-lg font-bold text-slate-900">Active Ride Pools</h2>
@@ -270,7 +272,7 @@ export const DriverDashboardView: React.FC = () => {
               return (
                 <div
                   key={pool.id}
-                  className="border border-slate-200 rounded-2xl p-4 hover:border-teal-300 transition-all bg-slate-50/50 space-y-3"
+                  className="border border-slate-200 rounded-xl p-4 hover:border-teal-300 transition-all bg-slate-50/50 space-y-3"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>
@@ -344,13 +346,25 @@ export const DriverDashboardView: React.FC = () => {
         )}
       </div>
 
+      {myDriver && <form className="p-5 border bg-white rounded-xl text-sm" onSubmit={async e=>{
+        e.preventDefault();
+        setNotice('Saving…');
+        try { await saveExperience(Number(years)); setNotice('Experience saved.'); }
+        catch (err) { setNotice(err instanceof Error ? err.message : 'Unable to save.'); }
+      }}>
+        <label>Driving experience in years · {myDriver.reportedExperienceYears ?? 'Not provided'}
+          <input className="border rounded-lg p-2 mx-2 w-24" required type="number" min="0" max="80" step="1" value={years} onChange={e=>{setYears(e.target.value);setNotice('')}} />
+        </label>
+        <button disabled={notice==='Saving…'} className="bg-emerald-700 text-white rounded-lg px-3 py-2">Save experience</button>
+        <p role="status">{notice}</p>
+      </form>}
       {/* Driver Ratings & Reviews */}
       {myDriver && (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
               <Star className="w-4 h-4 text-amber-500 fill-amber-500" />
-              Your Student Ratings ({myDriver.rating.toFixed(1)} / 5.0)
+              Your Student Ratings {myDriver.reviews.length ? myDriver.rating?.toFixed(1) + ' / 5' : '· Not rated yet'}
             </h2>
             <span className="text-xs text-slate-500">{myDriver.reviews.length} reviews</span>
           </div>
