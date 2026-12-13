@@ -156,7 +156,7 @@ export const AdminDashboardView: React.FC = () => {
             {myUniversity ? myUniversity.name : 'University Admin Control Center'}
           </h1>
           <p className="text-xs sm:text-sm text-purple-100/90 mt-1 max-w-xl">
-            Signed in as <strong>{currentUser?.name}</strong> ({currentUser?.email}). Manage your university&apos;s stop points, verify Driving Licenses, and moderate hosts &amp; drivers.
+            Manage your university&apos;s stop points, verify Driving Licenses, and moderate hosts &amp; drivers.
           </p>
         </div>
 
