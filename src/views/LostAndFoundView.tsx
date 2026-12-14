@@ -82,7 +82,7 @@ export const LostAndFoundView: React.FC = () => {
       <div className="bg-emerald-900 rounded-xl p-6 sm:p-8 text-white shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div>
           <h1>Lost and found</h1>
-          <p className="text-sm mt-2">Report an item using the vehicle number so the driver can identify the ride.</p>
+          <p className="text-sm mt-2">Report an lost item or an item found.</p>
         </div>
 
         <button
@@ -102,7 +102,7 @@ export const LostAndFoundView: React.FC = () => {
             type="text"
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
-            placeholder="Search lost items, vehicle number (e.g. UP-65), or driver name..."
+            placeholder="Search lost items, found items..."
             className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
         </div>

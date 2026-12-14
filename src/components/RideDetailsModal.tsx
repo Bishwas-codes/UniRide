@@ -112,9 +112,134 @@ export const RideDetailsModal: React.FC<RideDetailsModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto">
       <div className="bg-white rounded-xl shadow-2xl w-full max-w-3xl overflow-hidden border border-slate-100 my-4 sm:my-8 animate-in fade-in zoom-in-95 duration-200 flex flex-col max-h-[92dvh]">
-        {/* Top Header */}
+                {/* Top Header */}
         <div className="bg-emerald-900 p-5 sm:p-6 text-white relative shrink-0">
-          
+          <button
+            onClick={onClose}
+            className="absolute top-4 right-4 text-white/80 hover:text-white bg-white/15 hover:bg-white/25 p-1.5 rounded-full transition-colors"
+          >
+            <X className="w-5 h-5" />
+          </button>
+
+          <div className="flex flex-wrap items-center gap-2 mb-2 pr-8">
+            <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${statusConfig[pool.status]?.bg || statusConfig.LOOKING.bg}`}>
+              {statusConfig[pool.status]?.label || pool.status}
+            </span>
+            <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white/15 text-emerald-100">
+              {pool.poolCategory}
+            </span>
+            {pool.isWomenOnly && (
+              <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-pink-500/30 text-pink-100 border border-pink-400/40">
+                Women-Only Pool
+              </span>
+            )}
+          </div>
+
+          <h2 className="text-lg sm:text-xl font-black leading-snug">
+            {pool.origin} → {pool.destination}
+          </h2>
+          <div className="flex flex-wrap items-center gap-4 text-xs text-emerald-100 mt-1.5">
+            <span className="flex items-center gap-1">
+              <Calendar className="w-3.5 h-3.5" /> {formatDatePretty(pool.departureDate)}
+            </span>
+            <span className="flex items-center gap-1">
+              <Clock className="w-3.5 h-3.5" /> {formatTimeAmPm(pool.departureTime)}
+            </span>
+            <span className="flex items-center gap-1">
+              <Car className="w-3.5 h-3.5" /> {pool.vehicleTypeName}
+            </span>
+          </div>
+        </div>
+
+        {/* Status Progress Bar (Host / Admin Controls) */}
+        <div className="bg-emerald-50/70 border-b border-slate-200 px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {(["LOOKING", "FULL", "DEPARTED", "COMPLETED"] as RideStatus[]).map((st) => {
+              const active = pool.status === st;
+              return (
+                <button
+                  key={st}
+                  type="button"
+                  disabled={!isHost && currentUser?.role !== "admin"}
+                  onClick={() => handleStatusChange(st)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all ${
+                    active
+                      ? "bg-emerald-700 text-white shadow-xs"
+                      : "bg-white text-slate-600 border border-slate-200"
+                  } ${isHost || currentUser?.role === "admin" ? "cursor-pointer hover:opacity-90" : "cursor-default opacity-80"}`}
+                >
+                  {st === "LOOKING"
+                    ? "1. Open"
+                    : st === "FULL"
+                    ? "2. Full"
+                    : st === "DEPARTED"
+                    ? "3. Departed"
+                    : "4. Complete"}
+                </button>
+              );
+            })}
+          </div>
+          {isHost && (
+            <span className="text-[10px] text-emerald-700 font-bold hidden md:inline">
+              (Host Controls)
+            </span>
+          )}
+        </div>
+
+        {/* Tab Switcher */}
+        <div className="flex border-b border-slate-200 px-4 sm:px-6 bg-slate-50/50 shrink-0 overflow-x-auto whitespace-nowrap">
+          <button
+            onClick={() => setActiveTab("roster")}
+            className={`py-3 px-4 font-bold text-xs border-b-2 transition-all flex items-center gap-1.5 ${
+              activeTab === "roster"
+                ? "border-emerald-600 text-emerald-700"
+                : "border-transparent text-slate-500 hover:text-slate-800"
+            }`}
+          >
+            <Users className="w-3.5 h-3.5" />
+            Confirmed Riders & Requests
+            {pendingRequests.length > 0 && isHost && (
+              <span className="bg-rose-500 text-white text-[10px] font-bold px-1.5 py-0.2 rounded-full animate-pulse">
+                {pendingRequests.length}
+              </span>
+            )}
+          </button>
+
+          <button
+            onClick={() => setActiveTab("route")}
+            className={`py-3 px-4 font-bold text-xs border-b-2 transition-all flex items-center gap-1.5 ${
+              activeTab === "route"
+                ? "border-emerald-600 text-emerald-700"
+                : "border-transparent text-slate-500 hover:text-slate-800"
+            }`}
+          >
+            <MapPin className="w-3.5 h-3.5 text-teal-600" />
+            Route Map
+          </button>
+
+          <button
+            onClick={() => setActiveTab("drivers")}
+            className={`py-3 px-4 font-bold text-xs border-b-2 transition-all flex items-center gap-1.5 ${
+              activeTab === "drivers"
+                ? "border-emerald-600 text-emerald-700"
+                : "border-transparent text-slate-500 hover:text-slate-800"
+            }`}
+          >
+            <Car className="w-3.5 h-3.5 text-emerald-600" />
+            Driver & Offers ({pool.interestedDrivers?.length || 0})
+          </button>
+
+          <button
+            onClick={() => setActiveTab("chat")}
+            className={`py-3 px-4 font-bold text-xs border-b-2 transition-all flex items-center gap-1.5 ${
+              activeTab === "chat"
+                ? "border-emerald-600 text-emerald-700"
+                : "border-transparent text-slate-500 hover:text-slate-800"
+            }`}
+          >
+            <MessageCircle className="w-3.5 h-3.5" />
+            Coordination Hub ({pool.chatMessages.length})
+          </button>
         </div>
 
         {/* Modal Scrollable Body */}
